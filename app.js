@@ -1,0 +1,364 @@
+import 'dotenv/config';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { Client, EmbedBuilder, Events, GatewayIntentBits } from 'discord.js';
+
+const PORT = Number(process.env.PORT || 3000);
+const WEATHER_CHANNEL_ID = '1580581733655642142';
+const WEATHER_POST_TIME = process.env.WEATHER_POST_TIME || '08:00';
+const WEATHER_TIMEZONE = process.env.WEATHER_TIMEZONE || 'Europe/Prague';
+const WEATHER_STATE_PATH = new URL('./.weather-message.json', import.meta.url);
+const WEATHER_CITIES = JSON.parse(
+  readFileSync(new URL('./weather-cities.json', import.meta.url), 'utf8')
+);
+
+if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(WEATHER_POST_TIME)) {
+  throw new Error('WEATHER_POST_TIME must use 24-hour HH:MM format.');
+}
+
+const scheduleFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: WEATHER_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+if (
+  !Array.isArray(WEATHER_CITIES)
+  || WEATHER_CITIES.length === 0
+  || WEATHER_CITIES.some(city =>
+    !city
+    || typeof city.name !== 'string'
+    || city.name.trim() === ''
+    || !Number.isFinite(city.latitude)
+    || !Number.isFinite(city.longitude)
+    || city.latitude < -90
+    || city.latitude > 90
+    || city.longitude < -180
+    || city.longitude > 180
+  )
+) {
+  throw new Error('weather-cities.json must contain named cities with valid coordinates.');
+}
+
+const server = createServer((request, response) => {
+  if (request.method === 'GET' && request.url === '/') {
+    response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    response.end('Daily weather bot is running\n');
+    return;
+  }
+
+  response.writeHead(404);
+  response.end('Not found\n');
+});
+
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds],
+});
+
+let lastWeatherPostDate = '';
+let weatherPostInProgress = false;
+let weatherMessage = null;
+let weatherMessageDate = '';
+
+function loadWeatherMessageState() {
+  try {
+    const state = JSON.parse(readFileSync(WEATHER_STATE_PATH, 'utf8'));
+    if (typeof state.date !== 'string' || typeof state.messageId !== 'string') {
+      throw new Error('Saved weather message state must include a date and messageId.');
+    }
+    return state;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+const savedWeatherMessage = loadWeatherMessageState();
+
+const weatherDescriptions = {
+  0: ['☀️', 'Clear sky'],
+  1: ['🌤️', 'Mostly clear'],
+  2: ['⛅', 'Partly cloudy'],
+  3: ['☁️', 'Overcast'],
+  45: ['🌫️', 'Fog'],
+  48: ['🌫️', 'Depositing rime fog'],
+  51: ['🌦️', 'Light drizzle'],
+  53: ['🌦️', 'Drizzle'],
+  55: ['🌧️', 'Heavy drizzle'],
+  56: ['🌧️', 'Light freezing drizzle'],
+  57: ['🌧️', 'Freezing drizzle'],
+  61: ['🌧️', 'Light rain'],
+  63: ['🌧️', 'Rain'],
+  65: ['🌧️', 'Heavy rain'],
+  66: ['🌧️', 'Light freezing rain'],
+  67: ['🌧️', 'Freezing rain'],
+  71: ['🌨️', 'Light snow'],
+  73: ['🌨️', 'Snow'],
+  75: ['❄️', 'Heavy snow'],
+  77: ['🌨️', 'Snow grains'],
+  80: ['🌦️', 'Light rain showers'],
+  81: ['🌧️', 'Rain showers'],
+  82: ['🌧️', 'Violent rain showers'],
+  85: ['🌨️', 'Light snow showers'],
+  86: ['❄️', 'Heavy snow showers'],
+  95: ['⛈️', 'Thunderstorm'],
+  96: ['⛈️', 'Thunderstorm with hail'],
+  99: ['⛈️', 'Thunderstorm with heavy hail'],
+};
+
+function getLocalDateTime() {
+  const parts = Object.fromEntries(
+    scheduleFormatter.formatToParts(new Date()).map(({ type, value }) => [type, value])
+  );
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    time: `${parts.hour}:${parts.minute}`,
+  };
+}
+
+async function getCityForecast(city) {
+  const url = new URL('https://api.open-meteo.com/v1/forecast');
+  url.search = new URLSearchParams({
+    latitude: String(city.latitude),
+    longitude: String(city.longitude),
+    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset',
+    temperature_unit: 'celsius',
+    wind_speed_unit: 'kmh',
+    timezone: WEATHER_TIMEZONE,
+    forecast_days: '1',
+  });
+
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) {
+    throw new Error(`Open-Meteo request for ${city.name} failed with HTTP ${response.status}.`);
+  }
+
+  const forecast = await response.json();
+  const current = forecast.current;
+  const daily = forecast.daily;
+  if (
+    !current?.time
+    || !Number.isFinite(current.temperature_2m)
+    || !Number.isFinite(current.apparent_temperature)
+    || !Number.isFinite(current.relative_humidity_2m)
+    || !Number.isFinite(current.wind_speed_10m)
+    || !Number.isFinite(current.weather_code)
+    || !daily
+    || !daily.time?.[0]
+    || !Number.isFinite(daily.weather_code?.[0])
+    || !Number.isFinite(daily.temperature_2m_min?.[0])
+    || !Number.isFinite(daily.temperature_2m_max?.[0])
+  ) {
+    throw new Error(`Open-Meteo returned incomplete forecast data for ${city.name}.`);
+  }
+
+  return {
+    name: city.name,
+    date: daily.time[0],
+    current: {
+      time: current.time,
+      weatherCode: current.weather_code,
+      temperature: Math.round(current.temperature_2m),
+      feelsLike: Math.round(current.apparent_temperature),
+      humidity: Math.round(current.relative_humidity_2m),
+      windSpeed: Math.round(current.wind_speed_10m),
+    },
+    weatherCode: daily.weather_code[0],
+    minimum: Math.round(daily.temperature_2m_min[0]),
+    maximum: Math.round(daily.temperature_2m_max[0]),
+    precipitationProbability: daily.precipitation_probability_max?.[0],
+    uvIndexMax: daily.uv_index_max?.[0],
+    sunrise: daily.sunrise?.[0],
+    sunset: daily.sunset?.[0],
+  };
+}
+
+function formatCityForecast(forecast) {
+  const [currentIcon, currentDescription] =
+    weatherDescriptions[forecast.current.weatherCode] || ['🌡️', 'Unknown conditions'];
+  const [dailyIcon, dailyDescription] =
+    weatherDescriptions[forecast.weatherCode] || ['🌡️', 'Unknown conditions'];
+  const details = [
+    `📅 **Today:** ${forecast.minimum}–${forecast.maximum}°C · ${dailyIcon} ${dailyDescription}`,
+    Number.isFinite(forecast.precipitationProbability)
+      ? `🌧️ **Rain:** ${forecast.precipitationProbability}%`
+      : '',
+    Number.isFinite(forecast.uvIndexMax) ? `☀️ **UV max:** ${forecast.uvIndexMax.toFixed(1)}` : '',
+    forecast.sunrise && forecast.sunset
+      ? `🌅 **Sun:** ${forecast.sunrise.slice(11, 16)} rise · ${forecast.sunset.slice(11, 16)} set`
+      : '',
+  ].filter(Boolean);
+
+  return {
+    name: `📍 ${forecast.name}`,
+    value: [
+      `🌤️ **Conditions:** ${currentIcon} ${currentDescription}`,
+      `🌡️ **Now:** ${forecast.current.temperature}°C · feels like ${forecast.current.feelsLike}°C`,
+      `💧 **Humidity:** ${forecast.current.humidity}% · 💨 **Wind:** ${forecast.current.windSpeed} km/h`,
+      ...details,
+    ].join('\n'),
+    inline: false,
+  };
+}
+
+async function getWeatherChannel() {
+  const channel = await client.channels.fetch(WEATHER_CHANNEL_ID);
+  if (!channel?.isTextBased() || typeof channel.send !== 'function') {
+    throw new Error(`Weather channel ${WEATHER_CHANNEL_ID} is not a text channel.`);
+  }
+  return channel;
+}
+
+async function updateWeatherMessage() {
+  const forecasts = await Promise.all(WEATHER_CITIES.map(getCityForecast));
+  const date = forecasts[0].date;
+  if (forecasts.some(forecast => forecast.date !== date)) {
+    throw new Error('Open-Meteo returned forecasts for different dates.');
+  }
+
+  const { time } = getLocalDateTime();
+  const embed = new EmbedBuilder()
+    .setColor(0x3498db)
+    .setTitle('Weather Around Us')
+    .setDescription(`**${date}** · Daily forecast and current conditions`)
+    .addFields(...forecasts.map((forecast, index) => {
+      const field = formatCityForecast(forecast);
+      if (index < forecasts.length - 1) field.value += '\n──────────────';
+      return field;
+    }))
+    .setFooter({
+      text: `Open-Meteo · Updated ${time} (${WEATHER_TIMEZONE}) · Refreshes hourly`,
+    });
+  const channel = await getWeatherChannel();
+
+  if (weatherMessage && weatherMessageDate === date) {
+    await weatherMessage.edit({
+      content: '',
+      embeds: [embed],
+      allowedMentions: { parse: [] },
+    });
+  } else {
+    weatherMessage = await channel.send({
+      embeds: [embed],
+      allowedMentions: { parse: [] },
+    });
+  }
+
+  weatherMessageDate = date;
+  lastWeatherPostDate = date;
+  writeFileSync(
+    WEATHER_STATE_PATH,
+    `${JSON.stringify({ date, messageId: weatherMessage.id }, null, 2)}\n`
+  );
+  console.log(`Updated daily weather for ${date} in ${WEATHER_CHANNEL_ID}.`);
+}
+
+async function restoreWeatherMessage() {
+  const { date } = getLocalDateTime();
+  if (!savedWeatherMessage || savedWeatherMessage.date !== date) return;
+
+  try {
+    const channel = await getWeatherChannel();
+    if (typeof channel.messages?.fetch !== 'function') {
+      throw new Error(`Weather channel ${WEATHER_CHANNEL_ID} cannot fetch messages.`);
+    }
+    weatherMessage = await channel.messages.fetch(savedWeatherMessage.messageId);
+    weatherMessageDate = savedWeatherMessage.date;
+    lastWeatherPostDate = savedWeatherMessage.date;
+  } catch (error) {
+    console.error('Failed to restore the saved weather message:', error);
+  }
+}
+
+async function refreshWeatherMessage() {
+  if (weatherPostInProgress || !weatherMessage) return;
+
+  const { date } = getLocalDateTime();
+  if (weatherMessageDate !== date) return;
+
+  weatherPostInProgress = true;
+  try {
+    await updateWeatherMessage();
+  } catch (error) {
+    console.error('Failed to refresh current weather:', error);
+  } finally {
+    weatherPostInProgress = false;
+  }
+}
+
+async function checkWeatherSchedule() {
+  if (weatherPostInProgress) return;
+
+  const { date, time } = getLocalDateTime();
+  if (time < WEATHER_POST_TIME || lastWeatherPostDate === date) return;
+
+  weatherPostInProgress = true;
+  try {
+    await updateWeatherMessage();
+  } catch (error) {
+    console.error('Failed to post daily weather:', error);
+  } finally {
+    weatherPostInProgress = false;
+  }
+}
+
+function logMemoryUsage() {
+  const { rss, heapUsed, heapTotal } = process.memoryUsage();
+  const toMegabytes = bytes => (bytes / 1024 / 1024).toFixed(1);
+  console.log(
+    `Memory usage: RSS ${toMegabytes(rss)} MB, heap ${toMegabytes(heapUsed)} / ${toMegabytes(heapTotal)} MB`
+  );
+}
+
+client.once(Events.ClientReady, readyClient => {
+  console.log(`Logged in as ${readyClient.user.tag}`);
+  void (async () => {
+    await restoreWeatherMessage();
+    await refreshWeatherMessage();
+    await checkWeatherSchedule();
+
+    const weatherScheduleInterval = setInterval(() => {
+      void checkWeatherSchedule();
+    }, 30_000);
+    weatherScheduleInterval.unref();
+
+    const weatherRefreshInterval = setInterval(() => {
+      void refreshWeatherMessage();
+    }, 60 * 60 * 1000);
+    weatherRefreshInterval.unref();
+  })();
+});
+
+client.on(Events.Error, error => {
+  console.error('Discord client error:', error);
+});
+
+async function start() {
+  if (!process.env.DISCORD_TOKEN) {
+    throw new Error('DISCORD_TOKEN is required to connect the bot to Discord.');
+  }
+
+  await client.login(process.env.DISCORD_TOKEN);
+  logMemoryUsage();
+  const memoryLogInterval = setInterval(logMemoryUsage, 60_000);
+  memoryLogInterval.unref();
+  server.listen(PORT, () => {
+    console.log('Listening on port', PORT);
+  });
+}
+
+start().catch(error => {
+  console.error('Failed to start Discord bot:', error);
+  process.exitCode = 1;
+});
+
+server.on('error', error => {
+  console.error('HTTP server error:', error);
+  client.destroy();
+  process.exitCode = 1;
+});

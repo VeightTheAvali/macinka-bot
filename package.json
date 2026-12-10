@@ -1,0 +1,19 @@
+{
+  "name": "daily-weather-discord-bot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Daily Open-Meteo weather forecasts for Discord",
+  "main": "app.js",
+  "type": "module",
+  "engines": {
+    "node": ">=18.x"
+  },
+  "scripts": {
+    "start": "node app.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "dotenv": "^16.0.3"
+  }
+}
