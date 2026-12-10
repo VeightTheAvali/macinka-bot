@@ -302,9 +302,18 @@ async function fetchWordleResultMessages(channel) {
     for (const message of batch.values()) {
       const content = getWordleMessageText(message);
       if (parseWordleResultText(content).length > 0) {
+        const usernames = Object.fromEntries(
+          [...(message.mentions?.users?.values() || [])].map(user => [
+            user.id,
+            message.mentions.members?.get(user.id)?.displayName
+              || user.globalName
+              || user.username,
+          ])
+        );
         resultMessages.push({
           content,
           createdTimestamp: message.createdTimestamp,
+          usernames,
         });
       }
     }
@@ -351,7 +360,7 @@ function createWordleStatsEmbeds(stats) {
         ? '—'
         : player.averageGuesses.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
       return {
-        name: `<@${player.userId}>`,
+        name: player.displayName || `Player ${player.userId.slice(-4)}`,
         value: [
           `Games: ${player.games} · Wins: ${player.wins} (${(player.winRate * 100).toFixed(0)}%) · Avg: ${average}`,
           `Guesses 1–6: ${player.distribution.join('/')} · Unsolved: ${player.losses}`,
@@ -363,6 +372,24 @@ function createWordleStatsEmbeds(stats) {
     if (fields.length) embed.addFields(...fields);
     return embed;
   });
+}
+
+async function resolveWordleDisplayNames(stats) {
+  await Promise.all(stats.players.map(async player => {
+    if (player.displayName) return;
+    try {
+      const user = await client.users.fetch(player.userId);
+      player.displayName = user.globalName || user.username;
+    } catch (error) {
+      if (error.code === 10013) {
+        player.displayName = `Unknown player (${player.userId.slice(-4)})`;
+        console.warn(`Could not resolve Wordle player ${player.userId}.`);
+        return;
+      }
+      console.error(`Could not resolve Wordle player ${player.userId}:`, error);
+      player.displayName = `Unknown player (${player.userId.slice(-4)})`;
+    }
+  }));
 }
 
 async function restoreWordleStatsMessage() {
@@ -430,6 +457,7 @@ async function refreshWordleStats() {
       throw error;
     }
     const stats = calculateWordleStats(messages, WEATHER_TIMEZONE);
+    await resolveWordleDisplayNames(stats);
     const embeds = createWordleStatsEmbeds(stats);
     const messageOptions = { embeds, allowedMentions: { parse: [] } };
 

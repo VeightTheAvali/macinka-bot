@@ -51,12 +51,20 @@ export function calculateWordleStats(messages, timeZone) {
     resultMessageCount += 1;
     const date = getResultDate(message.createdTimestamp, timeZone);
     for (const result of results) {
-      if (!users.has(result.userId)) users.set(result.userId, new Map());
-      users.get(result.userId).set(date, result.guesses);
+      if (!users.has(result.userId)) {
+        users.set(result.userId, { dailyResults: new Map(), displayName: null });
+      }
+      const user = users.get(result.userId);
+      const displayName = message.usernames?.[result.userId];
+      if (typeof displayName === 'string' && displayName.trim()) {
+        user.displayName = displayName.trim();
+      }
+      user.dailyResults.set(date, result.guesses);
     }
   }
 
-  const players = [...users].map(([userId, dailyResults]) => {
+  const players = [...users].map(([userId, user]) => {
+    const { dailyResults, displayName } = user;
     const results = [...dailyResults].sort(([left], [right]) => left.localeCompare(right));
     const distribution = Array(6).fill(0);
     let wins = 0;
@@ -83,6 +91,7 @@ export function calculateWordleStats(messages, timeZone) {
     const games = results.length;
     return {
       userId,
+      displayName,
       games,
       wins,
       losses: games - wins,

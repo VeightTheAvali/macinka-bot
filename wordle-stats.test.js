@@ -24,10 +24,12 @@ test('calculates per-user totals, distribution, and consecutive-day streaks', ()
     {
       createdTimestamp: Date.parse('2025-01-03T09:37:00Z'),
       content: '👑 3/6: <@111> <@222>',
+      usernames: { 111: 'Kot', 222: 'Batsy' },
     },
     {
       createdTimestamp: Date.parse('2025-01-04T09:37:00Z'),
       content: '4/6: <@111>',
+      usernames: { 111: 'Kot' },
     },
     {
       createdTimestamp: Date.parse('2025-01-05T09:37:00Z'),
@@ -39,6 +41,7 @@ test('calculates per-user totals, distribution, and consecutive-day streaks', ()
   assert.equal(stats.resultMessageCount, 3);
   assert.deepEqual(stats.players.find(player => player.userId === '111'), {
     userId: '111',
+    displayName: 'Kot',
     games: 3,
     wins: 2,
     losses: 1,
@@ -48,6 +51,7 @@ test('calculates per-user totals, distribution, and consecutive-day streaks', ()
     currentStreak: 0,
     bestStreak: 2,
   });
+  assert.equal(stats.players.find(player => player.userId === '222').displayName, 'Batsy');
   assert.equal(stats.players.find(player => player.userId === '222').currentStreak, 1);
 });
 
