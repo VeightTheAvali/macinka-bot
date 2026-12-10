@@ -5,9 +5,12 @@ import { Client, EmbedBuilder, Events, GatewayIntentBits } from 'discord.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const WEATHER_CHANNEL_ID = '1580581733655642142';
+const CITY_OF_DAY_CHANNEL_ID = '1580603022025818312';
 const WEATHER_POST_TIME = process.env.WEATHER_POST_TIME || '08:00';
 const WEATHER_TIMEZONE = process.env.WEATHER_TIMEZONE || 'Europe/Prague';
 const WEATHER_STATE_PATH = new URL('./.weather-message.json', import.meta.url);
+const CITY_OF_DAY_STATE_PATH = new URL('./.city-of-day-state.json', import.meta.url);
+const CITY_DATASET_SIZE = 31_793;
 const WEATHER_CITIES = JSON.parse(
   readFileSync(new URL('./weather-cities.json', import.meta.url), 'utf8')
 );
@@ -78,6 +81,21 @@ function loadWeatherMessageState() {
 }
 
 const savedWeatherMessage = loadWeatherMessageState();
+
+function loadCityOfDayState() {
+  try {
+    const state = JSON.parse(readFileSync(CITY_OF_DAY_STATE_PATH, 'utf8'));
+    if (typeof state.date !== 'string') {
+      throw new Error('Saved city-of-the-day state must include a date.');
+    }
+    return state;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+let lastCityOfDayDate = loadCityOfDayState()?.date || '';
 
 const weatherDescriptions = {
   0: ['☀️', 'Clear sky'],
@@ -206,12 +224,132 @@ function formatCityForecast(forecast) {
   };
 }
 
-async function getWeatherChannel() {
-  const channel = await client.channels.fetch(WEATHER_CHANNEL_ID);
+async function getTextChannel(channelId, purpose) {
+  const channel = await client.channels.fetch(channelId);
   if (!channel?.isTextBased() || typeof channel.send !== 'function') {
-    throw new Error(`Weather channel ${WEATHER_CHANNEL_ID} is not a text channel.`);
+    throw new Error(`${purpose} channel ${channelId} is not a text channel.`);
   }
   return channel;
+}
+
+async function getWeatherChannel() {
+  return getTextChannel(WEATHER_CHANNEL_ID, 'Weather');
+}
+
+async function getWikipediaSummary(title) {
+  const url = new URL(
+    `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`
+  );
+  const response = await fetch(url, {
+    headers: {
+      'User-Agent': 'CityOfTheDayDiscordBot/1.0 (https://github.com/VeightTheAvali/macinka-bot)',
+    },
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`Wikipedia request for ${title} failed with HTTP ${response.status}.`);
+  }
+
+  const summary = await response.json();
+  if (
+    summary.type === 'disambiguation'
+    || typeof summary.extract !== 'string'
+    || summary.extract.trim() === ''
+  ) {
+    return null;
+  }
+
+  return {
+    description: summary.description,
+    extract: summary.extract,
+    url: summary.content_urls?.desktop?.page || url.href,
+  };
+}
+
+async function getRandomCitySpotlight() {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const url = new URL('https://randomapi.dev/api/cities');
+    url.search = new URLSearchParams({
+      count: '1',
+      offset: String(Math.floor(Math.random() * CITY_DATASET_SIZE)),
+    });
+
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) {
+      throw new Error(`Random city request failed with HTTP ${response.status}.`);
+    }
+
+    const result = await response.json();
+    const city = result.data?.[0];
+    if (
+      !city
+      || typeof city.name !== 'string'
+      || typeof city.country !== 'string'
+      || !Number.isFinite(city.latitude)
+      || !Number.isFinite(city.longitude)
+    ) {
+      throw new Error('Random city API returned incomplete city data.');
+    }
+
+    const summary = await getWikipediaSummary(city.name)
+      || await getWikipediaSummary(`${city.name}, ${city.country}`);
+    if (summary) return { city, summary };
+
+    console.warn(`No Wikipedia summary found for ${city.name}, ${city.country}; choosing another city.`);
+  }
+
+  throw new Error('Could not find a random city with a Wikipedia summary after 5 attempts.');
+}
+
+function shortenCitySummary(text, maxLength = 1200) {
+  if (text.length <= maxLength) return text;
+  const shortened = text.slice(0, maxLength - 1);
+  const lastSpace = shortened.lastIndexOf(' ');
+  return `${shortened.slice(0, lastSpace > 0 ? lastSpace : shortened.length)}…`;
+}
+
+async function postCityOfTheDay(date) {
+  const { city, summary } = await getRandomCitySpotlight();
+  const details = [
+    `🌍 **Country:** ${city.country}`,
+    Number.isFinite(city.population)
+      ? `👥 **Population:** ${city.population.toLocaleString('en-US')}`
+      : '',
+    city.admin1 ? `🗺️ **Region:** ${city.admin1}` : '',
+    `📍 **Coordinates:** ${city.latitude.toFixed(2)}, ${city.longitude.toFixed(2)}`,
+  ].filter(Boolean);
+  const embed = new EmbedBuilder()
+    .setColor(0x9b59b6)
+    .setTitle(`🏙️ City of the Day: ${city.name}`)
+    .setURL(summary.url)
+    .setDescription([
+      summary.description ? `*${summary.description}*` : '',
+      shortenCitySummary(summary.extract),
+    ].filter(Boolean).join('\n\n'))
+    .addFields(
+      { name: 'At a glance', value: details.join('\n') },
+      {
+        name: 'Sources',
+        value: `[Wikipedia article](${summary.url}) · [GeoNames (CC BY 4.0)](https://www.geonames.org/) · [Wikipedia license](https://creativecommons.org/licenses/by-sa/4.0/)`,
+      }
+    )
+    .setFooter({
+      text: `${date} · Randomly selected worldwide`,
+    });
+  const channel = await getTextChannel(CITY_OF_DAY_CHANNEL_ID, 'City-of-the-day');
+
+  await channel.send({
+    embeds: [embed],
+    allowedMentions: { parse: [] },
+  });
+  lastCityOfDayDate = date;
+  writeFileSync(
+    CITY_OF_DAY_STATE_PATH,
+    `${JSON.stringify({ date, city: city.name }, null, 2)}\n`
+  );
+  console.log(`Posted ${city.name} as city of the day to ${CITY_OF_DAY_CHANNEL_ID}.`);
 }
 
 async function updateWeatherMessage() {
@@ -295,13 +433,25 @@ async function checkWeatherSchedule() {
   if (weatherPostInProgress) return;
 
   const { date, time } = getLocalDateTime();
-  if (time < WEATHER_POST_TIME || lastWeatherPostDate === date) return;
+  if (time < WEATHER_POST_TIME) return;
 
   weatherPostInProgress = true;
   try {
-    await updateWeatherMessage();
-  } catch (error) {
-    console.error('Failed to post daily weather:', error);
+    if (lastWeatherPostDate !== date) {
+      try {
+        await updateWeatherMessage();
+      } catch (error) {
+        console.error('Failed to post daily weather:', error);
+      }
+    }
+
+    if (lastCityOfDayDate !== date) {
+      try {
+        await postCityOfTheDay(date);
+      } catch (error) {
+        console.error('Failed to post city of the day:', error);
+      }
+    }
   } finally {
     weatherPostInProgress = false;
   }
