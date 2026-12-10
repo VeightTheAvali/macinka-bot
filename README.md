@@ -6,9 +6,15 @@ This bot posts a daily forecast from [Open-Meteo](https://open-meteo.com/) as a 
 
 1. Install Node.js 18 or newer.
 2. Set `DISCORD_TOKEN` in the local `.env` file.
-3. Add the bot to the server and allow it to view and send messages in both channels.
+3. Add the bot to the server and configure the required channel permissions and intents below.
 4. Run `npm install`, then `npm start`.
 
 The bot posts at 08:00 in the `Europe/Prague` timezone by default. The City of the Day posts at the same time. Set `WEATHER_POST_TIME` (`HH:MM`) and `WEATHER_TIMEZONE` in `.env` to change the schedule. If the bot starts after the scheduled time, it posts that day's messages on startup. The weather message ID is stored locally in `.weather-message.json` so hourly edits can resume after a restart; the daily spotlight date is saved in `.city-of-day-state.json` to avoid duplicate posts. The City of the Day embed links to its Wikipedia article and includes GeoNames and Wikipedia attribution.
 
 The bot also listens on port `3000` by default (or the `PORT` environment variable) and returns a health response at `/`. Memory usage is printed at startup and once per minute.
+
+## Wordle stats
+
+The bot reads daily result summaries from channel `1549771540214849599` and keeps one pinned stats embed updated in channel `1580642759772217354`. It refreshes on startup and when a result message is created, edited, or deleted. Result lines must include a score (`1/6` through `6/6` or `X/6`) followed by Discord user mentions; the bot calculates games, wins and win rate, average guesses on wins, guess distribution, and current/best streaks.
+
+Enable the **Message Content Intent** for the bot in the Discord Developer Portal. Give it **View Channel** and **Read Message History** in the source channel. In the output channel, allow **View Channel**, **Read Message History**, **Send Messages**, **Embed Links**, and **Manage Messages** so it can create, edit, and pin the stats message. The pinned message ID is stored in `.wordle-stats-state.json`.

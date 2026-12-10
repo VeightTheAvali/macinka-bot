@@ -4,3 +4,4 @@ node_modules/
 !.env.example
 .weather-message.json
 .city-of-day-state.json
+.wordle-stats-state.json

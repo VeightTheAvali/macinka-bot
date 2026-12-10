@@ -2,14 +2,18 @@ import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Client, EmbedBuilder, Events, GatewayIntentBits } from 'discord.js';
+import { calculateWordleStats, parseWordleResultText } from './wordle-stats.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const WEATHER_CHANNEL_ID = '1580581733655642142';
 const CITY_OF_DAY_CHANNEL_ID = '1580603022025818312';
+const WORDLE_SOURCE_CHANNEL_ID = '1549771540214849599';
+const WORDLE_OUTPUT_CHANNEL_ID = '1580642759772217354';
 const WEATHER_POST_TIME = process.env.WEATHER_POST_TIME || '08:00';
 const WEATHER_TIMEZONE = process.env.WEATHER_TIMEZONE || 'Europe/Prague';
 const WEATHER_STATE_PATH = new URL('./.weather-message.json', import.meta.url);
 const CITY_OF_DAY_STATE_PATH = new URL('./.city-of-day-state.json', import.meta.url);
+const WORDLE_STATS_STATE_PATH = new URL('./.wordle-stats-state.json', import.meta.url);
 const CITY_DATASET_SIZE = 31_793;
 const WEATHER_CITIES = JSON.parse(
   readFileSync(new URL('./weather-cities.json', import.meta.url), 'utf8')
@@ -59,13 +63,21 @@ const server = createServer((request, response) => {
 });
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds],
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
 });
 
 let lastWeatherPostDate = '';
 let weatherPostInProgress = false;
 let weatherMessage = null;
 let weatherMessageDate = '';
+let wordleStatsMessage = null;
+let wordleStatsRefreshTimer = null;
+let wordleStatsRefreshInProgress = false;
+let wordleStatsRefreshQueued = false;
 
 function loadWeatherMessageState() {
   try {
@@ -81,6 +93,24 @@ function loadWeatherMessageState() {
 }
 
 const savedWeatherMessage = loadWeatherMessageState();
+
+function loadWordleStatsState() {
+  try {
+    const state = JSON.parse(readFileSync(WORDLE_STATS_STATE_PATH, 'utf8'));
+    if (
+      typeof state.channelId !== 'string'
+      || typeof state.messageId !== 'string'
+    ) {
+      throw new Error('Saved Wordle stats state must include channelId and messageId.');
+    }
+    return state;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+const savedWordleStats = loadWordleStatsState();
 
 function loadCityOfDayState() {
   try {
@@ -234,6 +264,172 @@ async function getTextChannel(channelId, purpose) {
 
 async function getWeatherChannel() {
   return getTextChannel(WEATHER_CHANNEL_ID, 'Weather');
+}
+
+async function getWordleSourceChannel() {
+  const channel = await client.channels.fetch(WORDLE_SOURCE_CHANNEL_ID);
+  if (!channel?.isTextBased() || typeof channel.messages?.fetch !== 'function') {
+    throw new Error(`Wordle source channel ${WORDLE_SOURCE_CHANNEL_ID} cannot fetch messages.`);
+  }
+  return channel;
+}
+
+function getWordleMessageText(message) {
+  const embedText = (message.embeds || []).flatMap(embed => [
+    embed.title,
+    embed.description,
+    ...(embed.fields || []).flatMap(field => [field.name, field.value]),
+  ]);
+  return [message.content, ...embedText].filter(Boolean).join('\n');
+}
+
+function isWordleResultsMessage(message) {
+  return message.channelId === WORDLE_SOURCE_CHANNEL_ID
+    && parseWordleResultText(getWordleMessageText(message)).length > 0;
+}
+
+async function fetchWordleResultMessages(channel) {
+  const resultMessages = [];
+  let before;
+
+  while (true) {
+    const batch = await channel.messages.fetch(before ? { limit: 100, before } : { limit: 100 });
+    if (batch.size === 0) break;
+
+    for (const message of batch.values()) {
+      const content = getWordleMessageText(message);
+      if (parseWordleResultText(content).length > 0) {
+        resultMessages.push({
+          content,
+          createdTimestamp: message.createdTimestamp,
+        });
+      }
+    }
+
+    if (batch.size < 100) break;
+    before = batch.last().id;
+  }
+
+  return resultMessages;
+}
+
+function createWordleStatsEmbeds(stats) {
+  const updatedAt = getLocalDateTime();
+  const description = stats.players.length
+    ? `All-time results from ${stats.resultMessageCount} Wordle posts in <#${WORDLE_SOURCE_CHANNEL_ID}>. Average guesses count wins only.`
+    : `No Wordle result posts found in <#${WORDLE_SOURCE_CHANNEL_ID}>.`;
+  const players = [...stats.players].sort(
+    (left, right) => right.games - left.games || right.wins - left.wins
+  );
+  const pageCount = Math.max(1, Math.ceil(players.length / 25));
+  if (pageCount > 10) {
+    throw new Error(`Wordle stats exceed Discord's 10-embed message limit (${players.length} players).`);
+  }
+
+  return Array.from({ length: pageCount }, (_, page) => {
+    const embed = new EmbedBuilder()
+      .setColor(0x5865f2)
+      .setTitle(pageCount > 1 ? `Wordle stats (${page + 1}/${pageCount})` : 'Wordle stats')
+      .setDescription(description)
+      .setFooter({ text: `Updated ${updatedAt.date} ${updatedAt.time} (${WEATHER_TIMEZONE})` });
+    const fields = players.slice(page * 25, (page + 1) * 25).map(player => {
+      const average = player.averageGuesses === null
+        ? '—'
+        : player.averageGuesses.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+      return {
+        name: `<@${player.userId}>`,
+        value: [
+          `Games: ${player.games} · Wins: ${player.wins} (${(player.winRate * 100).toFixed(0)}%) · Avg: ${average}`,
+          `Guesses 1–6: ${player.distribution.join('/')} · Unsolved: ${player.losses}`,
+          `Streak: ${player.currentStreak} · Best: ${player.bestStreak}`,
+        ].join('\n'),
+        inline: false,
+      };
+    });
+    if (fields.length) embed.addFields(...fields);
+    return embed;
+  });
+}
+
+async function restoreWordleStatsMessage() {
+  if (!savedWordleStats) return;
+  if (savedWordleStats.channelId !== WORDLE_OUTPUT_CHANNEL_ID) {
+    throw new Error('Saved Wordle stats message belongs to a different output channel.');
+  }
+
+  const channel = await getTextChannel(WORDLE_OUTPUT_CHANNEL_ID, 'Wordle stats output');
+  try {
+    wordleStatsMessage = await channel.messages.fetch(savedWordleStats.messageId);
+  } catch (error) {
+    if (error.code === 10008) {
+      console.warn('Saved Wordle stats message was deleted; a replacement will be posted.');
+      return;
+    }
+    throw error;
+  }
+}
+
+function saveWordleStatsMessageState() {
+  writeFileSync(
+    WORDLE_STATS_STATE_PATH,
+    `${JSON.stringify({
+      channelId: WORDLE_OUTPUT_CHANNEL_ID,
+      messageId: wordleStatsMessage.id,
+    }, null, 2)}\n`
+  );
+}
+
+async function refreshWordleStats() {
+  if (wordleStatsRefreshInProgress) {
+    wordleStatsRefreshQueued = true;
+    return;
+  }
+
+  wordleStatsRefreshInProgress = true;
+  try {
+    const sourceChannel = await getWordleSourceChannel();
+    const outputChannel = await getTextChannel(WORDLE_OUTPUT_CHANNEL_ID, 'Wordle stats output');
+    const messages = await fetchWordleResultMessages(sourceChannel);
+    const stats = calculateWordleStats(messages, WEATHER_TIMEZONE);
+    const embeds = createWordleStatsEmbeds(stats);
+    const messageOptions = { embeds, allowedMentions: { parse: [] } };
+
+    if (wordleStatsMessage) {
+      try {
+        wordleStatsMessage = await wordleStatsMessage.edit(messageOptions);
+      } catch (error) {
+        if (error.code !== 10008) throw error;
+        wordleStatsMessage = null;
+      }
+    }
+
+    if (!wordleStatsMessage) {
+      wordleStatsMessage = await outputChannel.send(messageOptions);
+      saveWordleStatsMessageState();
+    }
+
+    if (!wordleStatsMessage.pinned) {
+      wordleStatsMessage = await wordleStatsMessage.pin('Keep the Wordle stats message available.');
+    }
+    console.log(`Updated Wordle stats from ${messages.length} result posts.`);
+  } finally {
+    wordleStatsRefreshInProgress = false;
+    if (wordleStatsRefreshQueued) {
+      wordleStatsRefreshQueued = false;
+      scheduleWordleStatsRefresh();
+    }
+  }
+}
+
+function scheduleWordleStatsRefresh() {
+  if (wordleStatsRefreshTimer) clearTimeout(wordleStatsRefreshTimer);
+  wordleStatsRefreshTimer = setTimeout(() => {
+    wordleStatsRefreshTimer = null;
+    void refreshWordleStats().catch(error => {
+      console.error('Failed to update Wordle stats:', error);
+    });
+  }, 1_500);
+  wordleStatsRefreshTimer.unref();
 }
 
 async function getWikipediaSummary(title) {
@@ -471,6 +667,12 @@ client.once(Events.ClientReady, readyClient => {
     await restoreWeatherMessage();
     await refreshWeatherMessage();
     await checkWeatherSchedule();
+    try {
+      await restoreWordleStatsMessage();
+      await refreshWordleStats();
+    } catch (error) {
+      console.error('Failed to initialize Wordle stats:', error);
+    }
 
     const weatherScheduleInterval = setInterval(() => {
       void checkWeatherSchedule();
@@ -482,6 +684,20 @@ client.once(Events.ClientReady, readyClient => {
     }, 60 * 60 * 1000);
     weatherRefreshInterval.unref();
   })();
+});
+
+client.on(Events.MessageCreate, message => {
+  if (isWordleResultsMessage(message)) scheduleWordleStatsRefresh();
+});
+
+client.on(Events.MessageUpdate, (before, after) => {
+  if (isWordleResultsMessage(before) || isWordleResultsMessage(after)) {
+    scheduleWordleStatsRefresh();
+  }
+});
+
+client.on(Events.MessageDelete, message => {
+  if (message.channelId === WORDLE_SOURCE_CHANNEL_ID) scheduleWordleStatsRefresh();
 });
 
 client.on(Events.Error, error => {
