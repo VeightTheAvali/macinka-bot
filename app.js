@@ -291,10 +291,13 @@ function isWordleResultsMessage(message) {
 async function fetchWordleResultMessages(channel) {
   const resultMessages = [];
   let before;
+  let scanned = 0;
+  console.log(`Scanning Wordle history in ${WORDLE_SOURCE_CHANNEL_ID}...`);
 
   while (true) {
     const batch = await channel.messages.fetch(before ? { limit: 100, before } : { limit: 100 });
     if (batch.size === 0) break;
+    scanned += batch.size;
 
     for (const message of batch.values()) {
       const content = getWordleMessageText(message);
@@ -306,11 +309,22 @@ async function fetchWordleResultMessages(channel) {
       }
     }
 
+    if (scanned % 1_000 === 0) {
+      console.log(`Scanned ${scanned} messages for Wordle results...`);
+    }
     if (batch.size < 100) break;
     before = batch.last().id;
   }
 
+  console.log(`Finished scanning ${scanned} source messages.`);
   return resultMessages;
+}
+
+function createWordleStatusEmbed(description) {
+  return new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setTitle('Wordle stats')
+    .setDescription(description);
 }
 
 function createWordleStatsEmbeds(stats) {
@@ -389,27 +403,50 @@ async function refreshWordleStats() {
   try {
     const sourceChannel = await getWordleSourceChannel();
     const outputChannel = await getTextChannel(WORDLE_OUTPUT_CHANNEL_ID, 'Wordle stats output');
-    const messages = await fetchWordleResultMessages(sourceChannel);
+    if (!wordleStatsMessage) {
+      wordleStatsMessage = await outputChannel.send({
+        embeds: [createWordleStatusEmbed(
+          `Loading historical results from <#${WORDLE_SOURCE_CHANNEL_ID}>…`
+        )],
+        allowedMentions: { parse: [] },
+      });
+      saveWordleStatsMessageState();
+    }
+
+    let messages;
+    try {
+      messages = await fetchWordleResultMessages(sourceChannel);
+    } catch (error) {
+      try {
+        wordleStatsMessage = await wordleStatsMessage.edit({
+          embeds: [createWordleStatusEmbed(
+            'Could not load Wordle results. Check the bot logs and channel access.'
+          )],
+          allowedMentions: { parse: [] },
+        });
+      } catch (editError) {
+        console.error('Failed to update the Wordle stats status message:', editError);
+      }
+      throw error;
+    }
     const stats = calculateWordleStats(messages, WEATHER_TIMEZONE);
     const embeds = createWordleStatsEmbeds(stats);
     const messageOptions = { embeds, allowedMentions: { parse: [] } };
 
-    if (wordleStatsMessage) {
-      try {
-        wordleStatsMessage = await wordleStatsMessage.edit(messageOptions);
-      } catch (error) {
-        if (error.code !== 10008) throw error;
-        wordleStatsMessage = null;
-      }
-    }
-
-    if (!wordleStatsMessage) {
+    try {
+      wordleStatsMessage = await wordleStatsMessage.edit(messageOptions);
+    } catch (error) {
+      if (error.code !== 10008) throw error;
       wordleStatsMessage = await outputChannel.send(messageOptions);
       saveWordleStatsMessageState();
     }
 
     if (!wordleStatsMessage.pinned) {
-      wordleStatsMessage = await wordleStatsMessage.pin('Keep the Wordle stats message available.');
+      try {
+        wordleStatsMessage = await wordleStatsMessage.pin('Keep the Wordle stats message available.');
+      } catch (error) {
+        console.error('Failed to pin the Wordle stats message:', error);
+      }
     }
     console.log(`Updated Wordle stats from ${messages.length} result posts.`);
   } finally {
@@ -661,18 +698,22 @@ function logMemoryUsage() {
   );
 }
 
+async function initializeWordleStats() {
+  try {
+    await restoreWordleStatsMessage();
+    await refreshWordleStats();
+  } catch (error) {
+    console.error('Failed to initialize Wordle stats:', error);
+  }
+}
+
 client.once(Events.ClientReady, readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   void (async () => {
+    void initializeWordleStats();
     await restoreWeatherMessage();
     await refreshWeatherMessage();
     await checkWeatherSchedule();
-    try {
-      await restoreWordleStatsMessage();
-      await refreshWordleStats();
-    } catch (error) {
-      console.error('Failed to initialize Wordle stats:', error);
-    }
 
     const weatherScheduleInterval = setInterval(() => {
       void checkWeatherSchedule();

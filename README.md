@@ -15,6 +15,6 @@ The bot also listens on port `3000` by default (or the `PORT` environment variab
 
 ## Wordle stats
 
-The bot reads daily result summaries from channel `1549771540214849599` and keeps one pinned stats embed updated in channel `1580642759772217354`. It refreshes on startup and when a result message is created, edited, or deleted. Result lines must include a score (`1/6` through `6/6` or `X/6`) followed by Discord user mentions; the bot calculates games, wins and win rate, average guesses on wins, guess distribution, and current/best streaks.
+The bot reads daily result summaries from channel `1549771540214849599` and keeps one pinned stats embed updated in channel `1580642759772217354`. It refreshes on startup and when a result message is created, edited, or deleted. On first startup it posts a loading message before scanning history and logs progress for every 1,000 source messages. Result lines must include a score (`1/6` through `6/6` or `X/6`) followed by Discord user mentions; the bot calculates games, wins and win rate, average guesses on wins, guess distribution, and current/best streaks.
 
 Enable the **Message Content Intent** for the bot in the Discord Developer Portal. Give it **View Channel** and **Read Message History** in the source channel. In the output channel, allow **View Channel**, **Read Message History**, **Send Messages**, **Embed Links**, and **Manage Messages** so it can create, edit, and pin the stats message. The pinned message ID is stored in `.wordle-stats-state.json`.
