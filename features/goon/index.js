@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { fileURLToPath } from 'node:url';
-import { CHANNELS } from '../../lib/config.js';
+import { CHANNELS, ROLE_IDS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 
@@ -33,11 +33,48 @@ function loadCounts(path) {
 
 export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) {
   const counts = loadCounts(statePath);
+  let roleSyncQueue = Promise.resolve();
+
+  function getSortedCounts() {
+    return Object.entries(counts)
+      .sort(([userIdA, countA], [userIdB, countB]) => countB - countA || userIdA.localeCompare(userIdB));
+  }
+
+  async function synchronizeTopGoonerRole(guild) {
+    if (!guild) throw new Error('The top gooner role can only be synchronized in a server.');
+
+    const role = await guild.roles.fetch(ROLE_IDS.topGooner);
+    if (!role) throw new Error(`Top gooner role ${ROLE_IDS.topGooner} was not found in this server.`);
+
+    const members = await guild.members.fetch();
+    const leaderId = getSortedCounts()[0]?.[0] ?? null;
+    const currentHolders = [...members.values()].filter(member => member.roles.cache.has(role.id));
+
+    for (const member of currentHolders) {
+      if (member.id !== leaderId) {
+        await member.roles.remove(role, 'No longer the top gooner');
+      }
+    }
+
+    if (leaderId) {
+      const leader = members.get(leaderId) || await guild.members.fetch(leaderId);
+      if (!leader.roles.cache.has(role.id)) {
+        await leader.roles.add(role, 'Top gooner on the leaderboard');
+      }
+    }
+  }
+
+  function queueTopGoonerRoleSync(guild) {
+    const sync = roleSyncQueue.then(() => synchronizeTopGoonerRole(guild));
+    roleSyncQueue = sync.catch(() => {});
+    return sync;
+  }
 
   async function registerCommands() {
     const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Goon command registration');
     await channel.guild.commands.create(goonCommand.toJSON());
     await channel.guild.commands.create(leaderboardCommand.toJSON());
+    await queueTopGoonerRoleSync(channel.guild);
   }
 
   async function incrementGoonCount(interaction) {
@@ -45,6 +82,16 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
     const count = (counts[userId] || 0) + 1;
     writeJsonState(statePath, { ...counts, [userId]: count });
     counts[userId] = count;
+    try {
+      await queueTopGoonerRoleSync(interaction.guild);
+    } catch (error) {
+      console.error('Failed to synchronize the top gooner role:', error);
+      await interaction.editReply({
+        content: `Your goon count is now **${count}**, but the top-gooner role could not be updated. Please notify an admin.`,
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
     await interaction.editReply({
       content: `Goon count: **${count}**`,
       allowedMentions: { parse: [] },
@@ -52,9 +99,7 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
   }
 
   async function showLeaderboard(interaction) {
-    const leaders = Object.entries(counts)
-      .sort(([userIdA, countA], [userIdB, countB]) => countB - countA || userIdA.localeCompare(userIdB))
-      .slice(0, 10);
+    const leaders = getSortedCounts().slice(0, 10);
     const content = leaders.length
       ? `**Goon leaderboard**\n${leaders.map(([userId, count], index) => (
         `${index + 1}. <@${userId}> — **${count}**`

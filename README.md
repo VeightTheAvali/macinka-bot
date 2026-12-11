@@ -7,7 +7,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 - **Weather:** Posts a daily forecast as an embed and updates that message hourly with current conditions. Locations are listed in `features/weather/cities.json`; each forecast includes temperature, feels-like temperature, humidity, wind, today's high and low, conditions, precipitation chance, UV index, sunrise, and sunset.
 - **City of the Day:** Selects a populated place from a GeoNames-backed dataset and posts a Wikipedia summary with source attribution.
 - **Wordle stats:** Reads daily result summaries, maintains a pinned statistics board, and provides `/mystats` and `/devstats`.
-- **Goon counter:** `/goon` increments your persistent personal count; `/leaderboard` displays the top ten counts.
+- **Goon counter:** `/goon` increments your persistent personal count; `/leaderboard` displays the top ten counts. The current #1 receives the configured top-gooner role, which is removed from any previous holder.
 - **X posts:** Polls FxEmbed's no-key profile timeline API for accounts in `features/twitter/accounts.json` and posts new links with `fixupx.com` previews. This third-party service may be rate-limited or unavailable.
 - **Message translation:** Mirrors new messages from the Wordle source channel to a translation channel. LibreTranslate detects the source language; Czech and Slovak text is translated to English and labeled with its source language, while English and other detected languages are forwarded unchanged. A separate message in the memory/admin channel reports processing time and approximate RSS change for each forwarded message.
 - **Memory reporting:** Prints bot and local LibreTranslate process memory, plus their combined total, at startup and once per minute; it posts the same report at startup and every five minutes. Remote LibreTranslate instances are reported as not detected.
@@ -49,7 +49,7 @@ Optional environment variables:
 | `twitterOutput` | New X posts converted to `fixupx.com` links |
 | `memoryUsage` | Periodic memory reports |
 
-Enable the **Message Content Intent** in the Discord Developer Portal so the bot can read Wordle result messages. Grant the bot:
+Enable the **Message Content Intent** so the bot can read Wordle result messages, and the **Server Members Intent** so it can keep the top-gooner role exclusive. The role ID is configured as `ROLE_IDS.topGooner` in `lib/config.js`. Grant the bot **Manage Roles**, and keep its highest role above the top-gooner role in the server hierarchy. Also grant the bot:
 
 - **Source channel:** View Channel and Read Message History.
 - **Translation channel:** View Channel and Send Messages.

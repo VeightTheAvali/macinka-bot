@@ -13,6 +13,7 @@ import { getMemoryUsageMessage, logMemoryUsage } from './lib/memory-log.js';
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
   ],
@@ -43,7 +44,7 @@ client.once(Events.ClientReady, readyClient => {
   void (async () => {
     void wordle.initialize();
     void goon.initialize().catch(error => {
-      console.error('Failed to register goon commands:', error);
+      console.error('Failed to initialize goon feature:', error);
     });
     twitter.initialize();
     await weather.restore();
