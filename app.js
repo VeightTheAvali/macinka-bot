@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
@@ -12,6 +12,8 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
   ],
+  // Needed to hear about edits and deletions of messages sent before this run.
+  partials: [Partials.Message],
 });
 
 const weather = createWeatherFeature(client);
@@ -45,6 +47,7 @@ client.once(Events.ClientReady, readyClient => {
 client.on(Events.MessageCreate, wordle.handleMessageCreate);
 client.on(Events.MessageUpdate, wordle.handleMessageUpdate);
 client.on(Events.MessageDelete, wordle.handleMessageDelete);
+client.on(Events.MessageBulkDelete, messages => messages.forEach(wordle.handleMessageDelete));
 client.on(Events.InteractionCreate, wordle.handleInteraction);
 
 client.on(Events.Error, error => {

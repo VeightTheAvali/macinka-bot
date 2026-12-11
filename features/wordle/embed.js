@@ -1,6 +1,7 @@
 import { EmbedBuilder } from 'discord.js';
 import { CHANNELS, WEATHER_TIMEZONE } from '../../lib/config.js';
 import { getLocalDateTime } from '../../lib/time.js';
+import { isRecentlyActive } from './stats.js';
 
 const WORDLE_SOURCE_CHANNEL_ID = CHANNELS.wordleSource;
 
@@ -53,13 +54,15 @@ function formatDistribution(player) {
   });
 }
 
-export function createWordleStatsEmbeds(stats) {
-  const updatedAt = getLocalDateTime();
+export function createWordleStatsEmbeds(stats, savedAt) {
+  const updatedAt = getLocalDateTime(savedAt);
   const description = stats.players.length
-    ? `All-time results from ${stats.resultMessageCount} Wordle posts in <#${WORDLE_SOURCE_CHANNEL_ID}>. Average guesses count wins only.\nUse \`/mystats\` to see your own guess chart.\n​`
+    ? `All-time results from ${stats.resultMessageCount} Wordle posts in <#${WORDLE_SOURCE_CHANNEL_ID}>. Average guesses count wins only. Players who have not played for over a week are hidden.\nUse \`/mystats\` to see your own guess chart.\n​`
     : `No Wordle result posts found in <#${WORDLE_SOURCE_CHANNEL_ID}>.`;
   const footer = `Updated ${updatedAt.date} ${updatedAt.time} (${WEATHER_TIMEZONE})`;
-  const players = [...stats.players].sort(
+  const players = stats.players.filter(
+    player => isRecentlyActive(player, WEATHER_TIMEZONE)
+  ).sort(
     (left, right) => right.games - left.games || right.wins - left.wins
   );
 

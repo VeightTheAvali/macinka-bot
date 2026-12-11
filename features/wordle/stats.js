@@ -100,8 +100,19 @@ export function calculateWordleStats(messages, timeZone) {
       distribution,
       currentStreak,
       bestStreak,
+      lastPlayed: results.at(-1)[0],
     };
   });
 
   return { resultMessageCount, players };
+}
+
+const INACTIVE_AFTER_DAYS = 7;
+
+// True when the player's last Wordle is at most a week before `now`.
+export function isRecentlyActive(player, timeZone, now = Date.now()) {
+  // getResultDate gives the day before a timestamp, so move one day ahead to get today.
+  const today = getResultDate(now + 24 * 60 * 60 * 1000, timeZone);
+  const daysAgo = (Date.parse(today) - Date.parse(player.lastPlayed)) / (24 * 60 * 60 * 1000);
+  return daysAgo <= INACTIVE_AFTER_DAYS;
 }

@@ -1,10 +1,12 @@
-import { MessageFlags } from 'discord.js';
-import { CHANNELS, WEATHER_TIMEZONE } from '../../lib/config.js';
+import { AttachmentBuilder, MessageFlags } from 'discord.js';
+import { fileURLToPath } from 'node:url';
+import { CHANNELS, DEVELOPER_ROLE_NAME, WEATHER_TIMEZONE } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
-import { myStatsCommand } from './command.js';
+import { CACHE_PATH, loadWordleCache, saveWordleCache } from './cache.js';
+import { devStatsCommand, myStatsCommand } from './command.js';
 import { createPlayerStatsEmbed, createWordleStatsEmbeds, createWordleStatusEmbed } from './embed.js';
-import { fetchWordleResultMessages, isWordleResultsMessage } from './messages.js';
+import { fetchWordleResultMessages, isWordleResultsMessage, toWordleResult } from './messages.js';
 import { calculateWordleStats } from './stats.js';
 
 const WORDLE_SOURCE_CHANNEL_ID = CHANNELS.wordleSource;
@@ -19,6 +21,9 @@ export function createWordleFeature(client) {
   let wordleStatsRefreshQueued = false;
 
   const savedWordleStats = loadWordleStatsState();
+  let cache = loadWordleCache(WORDLE_SOURCE_CHANNEL_ID);
+  // Edits and deletions seen while running: message ID to new result, or null to remove it.
+  const pendingChanges = new Map();
 
   function loadWordleStatsState() {
     const state = readJsonState(WORDLE_STATS_STATE_PATH);
@@ -79,6 +84,34 @@ export function createWordleFeature(client) {
     });
   }
 
+  async function updateWordleCache(sourceChannel) {
+    const { results, lastMessageId } = await fetchWordleResultMessages(
+      sourceChannel,
+      cache?.lastMessageId
+    );
+    const byId = new Map((cache?.results || []).map(result => [result.id, result]));
+    for (const result of results) byId.set(result.id, result);
+
+    const changes = [...pendingChanges];
+    for (const [id, result] of changes) {
+      if (result) byId.set(id, result);
+      else byId.delete(id);
+    }
+
+    cache = {
+      channelId: WORDLE_SOURCE_CHANNEL_ID,
+      updatedAt: new Date().toISOString(),
+      lastMessageId,
+      stats: cache?.stats,
+      results: [...byId.values()],
+    };
+    saveWordleCache(cache);
+    for (const [id, result] of changes) {
+      if (pendingChanges.get(id) === result) pendingChanges.delete(id);
+    }
+    return cache.results;
+  }
+
   async function refreshWordleStats() {
     if (wordleStatsRefreshInProgress) {
       wordleStatsRefreshQueued = true;
@@ -101,7 +134,7 @@ export function createWordleFeature(client) {
 
       let messages;
       try {
-        messages = await fetchWordleResultMessages(sourceChannel);
+        messages = await updateWordleCache(sourceChannel);
       } catch (error) {
         try {
           wordleStatsMessage = await wordleStatsMessage.edit({
@@ -118,6 +151,8 @@ export function createWordleFeature(client) {
       const stats = calculateWordleStats(messages, WEATHER_TIMEZONE);
       await resolveWordleDisplayNames(stats);
       latestStats = stats;
+      cache = { ...cache, stats };
+      saveWordleCache(cache);
       const embeds = createWordleStatsEmbeds(stats);
       const messageOptions = { embeds, allowedMentions: { parse: [] } };
 
@@ -160,10 +195,14 @@ export function createWordleFeature(client) {
   async function registerCommands() {
     // Registering on the server (not globally) makes the command show up right away.
     const channel = await getTextChannel(client, WORDLE_OUTPUT_CHANNEL_ID, 'Wordle stats output');
-    await channel.guild.commands.create(myStatsCommand.toJSON());
+    for (const command of [myStatsCommand, devStatsCommand]) {
+      await channel.guild.commands.create(command.toJSON());
+    }
   }
 
   async function replyWithPlayerStats(interaction) {
+    // Acknowledge first: Discord gives up after 3 seconds without an answer.
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const player = latestStats?.players.find(({ userId }) => userId === interaction.user.id);
     let reply;
     if (!latestStats) {
@@ -173,13 +212,47 @@ export function createWordleFeature(client) {
     } else {
       reply = { embeds: [createPlayerStatsEmbed(player)] };
     }
-    await interaction.reply({ ...reply, flags: MessageFlags.Ephemeral });
+    await interaction.editReply(reply);
+  }
+
+  function isDeveloper(interaction) {
+    return interaction.inCachedGuild() && interaction.member.roles.cache.some(
+      role => role.name.toLowerCase() === DEVELOPER_ROLE_NAME.toLowerCase()
+    );
+  }
+
+  async function replyWithSavedStats(interaction) {
+    if (!isDeveloper(interaction)) {
+      await interaction.reply({
+        content: `You need the ${DEVELOPER_ROLE_NAME} role to use this command.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const saved = loadWordleCache(WORDLE_SOURCE_CHANNEL_ID);
+    if (!saved?.stats) {
+      await interaction.editReply({ content: 'No stats have been saved yet. Try again in a moment.' });
+      return;
+    }
+    await interaction.editReply({
+      embeds: createWordleStatsEmbeds(saved.stats, saved.updatedAt),
+      files: [new AttachmentBuilder(fileURLToPath(CACHE_PATH), { name: 'wordle-stats-cache.json' })],
+      allowedMentions: { parse: [] },
+    });
   }
 
   function handleInteraction(interaction) {
-    if (!interaction.isChatInputCommand() || interaction.commandName !== myStatsCommand.name) return;
-    void replyWithPlayerStats(interaction).catch(error => {
-      console.error('Failed to reply with Wordle stats:', error);
+    if (!interaction.isChatInputCommand()) return;
+    const reply = {
+      [myStatsCommand.name]: replyWithPlayerStats,
+      [devStatsCommand.name]: replyWithSavedStats,
+    }[interaction.commandName];
+    if (!reply) return;
+    console.log(`Received /${interaction.commandName}.`);
+    void reply(interaction).catch(error => {
+      console.error(`Failed to reply to /${interaction.commandName}:`, error);
     });
   }
 
@@ -187,7 +260,7 @@ export function createWordleFeature(client) {
     try {
       await registerCommands();
     } catch (error) {
-      console.error('Failed to register the /mystats command:', error);
+      console.error('Failed to register the slash commands:', error);
     }
 
     try {
@@ -196,20 +269,39 @@ export function createWordleFeature(client) {
     } catch (error) {
       console.error('Failed to initialize Wordle stats:', error);
     }
+
+    // Players can become inactive even when nothing new is posted.
+    setInterval(scheduleWordleStatsRefresh, 60 * 60 * 1000).unref();
   }
 
   function handleMessageCreate(message) {
     if (isWordleResultsMessage(message)) scheduleWordleStatsRefresh();
   }
 
+  function isTracked(messageId) {
+    return pendingChanges.has(messageId)
+      || Boolean(cache?.results.some(result => result.id === messageId));
+  }
+
+  function queueChange(messageId, result) {
+    // A refresh in progress may be reading this message, so keep the change for it too.
+    if (!result && !isTracked(messageId) && !wordleStatsRefreshInProgress) return;
+    pendingChanges.set(messageId, result);
+    scheduleWordleStatsRefresh();
+  }
+
   function handleMessageUpdate(before, after) {
-    if (isWordleResultsMessage(before) || isWordleResultsMessage(after)) {
-      scheduleWordleStatsRefresh();
-    }
+    if (after.channelId !== WORDLE_SOURCE_CHANNEL_ID) return;
+    void (async () => {
+      const message = after.partial ? await after.fetch() : after;
+      queueChange(message.id, toWordleResult(message));
+    })().catch(error => {
+      console.error('Failed to read an edited Wordle message:', error);
+    });
   }
 
   function handleMessageDelete(message) {
-    if (message.channelId === WORDLE_SOURCE_CHANNEL_ID) scheduleWordleStatsRefresh();
+    if (message.channelId === WORDLE_SOURCE_CHANNEL_ID) queueChange(message.id, null);
   }
 
   return {

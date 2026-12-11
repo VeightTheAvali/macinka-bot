@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateWordleStats, parseWordleResultText } from './stats.js';
+import { calculateWordleStats, isRecentlyActive, parseWordleResultText } from './stats.js';
 
 test('parses score groups and ignores lines without user mentions', () => {
   const results = parseWordleResultText([
@@ -50,6 +50,7 @@ test('calculates per-user totals, distribution, and consecutive-day streaks', ()
     distribution: [0, 0, 1, 1, 0, 0],
     currentStreak: 0,
     bestStreak: 2,
+    lastPlayed: '2025-01-04',
   });
   assert.equal(stats.players.find(player => player.userId === '222').displayName, 'Batsy');
   assert.equal(stats.players.find(player => player.userId === '222').currentStreak, 1);
@@ -72,4 +73,10 @@ test('uses the server timezone when assigning daily results', () => {
   assert.equal(utc.games, 2);
   assert.equal(utc.bestStreak, 2);
   assert.equal(prague.games, 1);
+});
+
+test('treats a player as inactive when the last game is more than a week old', () => {
+  const player = { lastPlayed: '2025-01-01' };
+  assert.equal(isRecentlyActive(player, 'UTC', Date.parse('2025-01-08T23:00:00Z')), true);
+  assert.equal(isRecentlyActive(player, 'UTC', Date.parse('2025-01-09T01:00:00Z')), false);
 });
