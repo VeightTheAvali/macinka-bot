@@ -1,22 +1,27 @@
 # Discord bot
 
-A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wordle statistics, and process memory reporting. Its channel IDs and role name are configured in `lib/config.js`; update them to match the Discord server where the bot will run. The project currently uses one shared set of channel IDs, rather than separate per-server settings.
+A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wordle statistics, message translation, and process memory reporting. Its channel IDs and role name are configured in `lib/config.js`; update them to match the Discord server where the bot will run. The project currently uses one shared set of channel IDs, rather than separate per-server settings.
 
 ## Features
 
 - **Weather:** Posts a daily forecast as an embed and updates that message hourly with current conditions. Locations are listed in `features/weather/cities.json`; each forecast includes temperature, feels-like temperature, humidity, wind, today's high and low, conditions, precipitation chance, UV index, sunrise, and sunset.
 - **City of the Day:** Selects a populated place from a GeoNames-backed dataset and posts a Wikipedia summary with source attribution.
 - **Wordle stats:** Reads daily result summaries, maintains a pinned statistics board, and provides `/mystats` and `/devstats`.
-- **Memory reporting:** Prints process memory usage at startup and once per minute, and posts the same report at startup and every five minutes.
+- **Goon counter:** `/goon` increments your persistent personal count; `/leaderboard` displays the top ten counts.
+- **X posts:** Polls the free FxEmbed RSS feed for accounts in `features/twitter/accounts.json` and posts new links with `fixupx.com` previews. This third-party feed may be rate-limited or unavailable.
+- **Message translation:** Mirrors new messages from the Wordle source channel to a translation channel. LibreTranslate detects the source language; Czech and Slovak text is translated to English and labeled with its source language, while English and other detected languages are forwarded unchanged. A separate message in the memory/admin channel reports processing time and approximate RSS change for each forwarded message.
+- **Memory reporting:** Prints bot and local LibreTranslate process memory, plus their combined total, at startup and once per minute; it posts the same report at startup and every five minutes. Remote LibreTranslate instances are reported as not detected.
 - **Health endpoint:** Serves a health response at `/` on port `3000` by default.
 
 ## Setup
 
 1. Install Node.js 18 or newer.
-2. Set `DISCORD_TOKEN` in a local `.env` file.
+2. Set `DISCORD_TOKEN` in a local `.env` file. Configure LibreTranslate in `.env` if needed.
 3. Set the channel IDs and developer role name in `lib/config.js` for your deployment.
 4. Invite the bot to the server with the permissions and intent described below.
 5. Run `npm install`, then `npm start`.
+
+Add X usernames without `@` to `features/twitter/accounts.json`, for example `["NASA", "xdevelopers"]`. On first run the bot records the latest post for each account without backfilling older posts; later posts are checked every three minutes. The free RSS bridge is operated by a third party and may stop working or change its limits.
 
 The weather and City of the Day posts run at 08:00 in the `Europe/Prague` timezone by default. Set `WEATHER_POST_TIME` (`HH:MM`) and `WEATHER_TIMEZONE` in `.env` to change the schedule. If the bot starts after the scheduled time, it posts that day's messages on startup.
 
@@ -27,6 +32,8 @@ Optional environment variables:
 | `WEATHER_POST_TIME` | `08:00` | Daily post time in 24-hour `HH:MM` format |
 | `WEATHER_TIMEZONE` | `Europe/Prague` | Timezone used for daily schedules and Wordle dates |
 | `PORT` | `3000` | Port for the health endpoint |
+| `LIBRETRANSLATE_URL` | `http://127.0.0.1:5000` | LibreTranslate instance base URL |
+| `LIBRETRANSLATE_API_KEY` | *(empty)* | API key if required by the configured LibreTranslate instance |
 
 ## Discord configuration
 
@@ -38,11 +45,15 @@ Optional environment variables:
 | `cityOfDay` | Daily city spotlight |
 | `wordleSource` | Wordle result messages |
 | `wordleOutput` | Pinned Wordle stats board |
+| `translationOutput` | Translated and mirrored messages from `wordleSource` |
+| `twitterOutput` | New X posts converted to `fixupx.com` links |
 | `memoryUsage` | Periodic memory reports |
 
 Enable the **Message Content Intent** in the Discord Developer Portal so the bot can read Wordle result messages. Grant the bot:
 
 - **Source channel:** View Channel and Read Message History.
+- **Translation channel:** View Channel and Send Messages.
+- **X posts channel:** View Channel and Send Messages.
 - **Weather channel:** View Channel, Read Message History, Send Messages, and Embed Links.
 - **City of the Day channel:** View Channel, Send Messages, and Embed Links.
 - **Memory channel:** View Channel and Send Messages.
@@ -57,5 +68,5 @@ Anyone can use `/mystats` to view their own stats and guess chart in a private r
 ## Project layout
 
 - `app.js`: Discord client, event wiring, and login.
-- `features/`: feature implementations (`weather`, `city-of-day`, and `wordle`).
+- `features/`: feature implementations (`weather`, `city-of-day`, `wordle`, `translation`, `twitter`, and `goon`).
 - `lib/`: shared configuration, time, persistence, channel, health-server, and memory-logging helpers.

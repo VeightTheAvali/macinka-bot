@@ -5,3 +5,6 @@ node_modules/
 .city-of-day-state.json
 .wordle-stats-state.json
 .wordle-stats-cache.json
+start.bat
+.goon-counter.json
+.twitter-posts-state.json

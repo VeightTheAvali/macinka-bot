@@ -1,5 +1,8 @@
 import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
+import { createGoonFeature } from './features/goon/index.js';
+import { createTranslationFeature } from './features/translation/index.js';
+import { createTwitterFeature } from './features/twitter/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
 import { CHANNELS, PORT } from './lib/config.js';
@@ -19,12 +22,15 @@ const client = new Client({
 
 const weather = createWeatherFeature(client);
 const cityOfDay = createCityOfDayFeature(client);
+const goon = createGoonFeature(client);
+const translation = createTranslationFeature(client);
+const twitter = createTwitterFeature(client);
 const wordle = createWordleFeature(client);
 const server = createHealthServer();
 
 async function sendMemoryUsage() {
   const channel = await getTextChannel(client, CHANNELS.memoryUsage, 'Memory usage');
-  await channel.send(getMemoryUsageMessage());
+  await channel.send(await getMemoryUsageMessage());
 }
 
 async function runDailyPosts() {
@@ -36,6 +42,10 @@ client.once(Events.ClientReady, readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   void (async () => {
     void wordle.initialize();
+    void goon.initialize().catch(error => {
+      console.error('Failed to register goon commands:', error);
+    });
+    twitter.initialize();
     await weather.restore();
     await weather.refresh();
     await runDailyPosts();
@@ -51,10 +61,20 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.MessageCreate, wordle.handleMessageCreate);
+client.on(Events.MessageCreate, message => {
+  void translation.handleMessageCreate(message).catch(error => {
+    console.error('Failed to translate and forward message:', error);
+  });
+});
 client.on(Events.MessageUpdate, wordle.handleMessageUpdate);
 client.on(Events.MessageDelete, wordle.handleMessageDelete);
 client.on(Events.MessageBulkDelete, messages => messages.forEach(wordle.handleMessageDelete));
 client.on(Events.InteractionCreate, wordle.handleInteraction);
+client.on(Events.InteractionCreate, interaction => {
+  void goon.handleInteraction(interaction).catch(error => {
+    console.error('Failed to handle goon command:', error);
+  });
+});
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);
@@ -66,8 +86,14 @@ async function start() {
   }
 
   await client.login(process.env.DISCORD_TOKEN);
-  logMemoryUsage();
-  const memoryLogInterval = setInterval(logMemoryUsage, 60_000);
+  void logMemoryUsage().catch(error => {
+    console.error('Failed to log memory usage:', error);
+  });
+  const memoryLogInterval = setInterval(() => {
+    void logMemoryUsage().catch(error => {
+      console.error('Failed to log memory usage:', error);
+    });
+  }, 60_000);
   memoryLogInterval.unref();
   const memoryMessageInterval = setInterval(() => {
     void sendMemoryUsage().catch(error => {
