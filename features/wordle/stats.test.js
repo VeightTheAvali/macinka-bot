@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateWordleStats, parseWordleResultText } from './wordle-stats.js';
+import { calculateWordleStats, parseWordleResultText } from './stats.js';
 
 test('parses score groups and ignores lines without user mentions', () => {
   const results = parseWordleResultText([
