@@ -33,5 +33,10 @@
     "name": "Banská Bystrica",
     "latitude": 48.7363,
     "longitude": 19.1462
+  },
+  {
+    "name": "České Budějovice",
+    "latitude": 48.9745,
+    "longitude": 14.4743
   }
 ]
