@@ -42,7 +42,42 @@ function createResourceReport(authorName, elapsedMilliseconds, before, after) {
   return `Resource use for ${authorName}'s message (approx.): ${elapsedMilliseconds.toFixed(0)} ms; RSS change: bot ${formatMemoryDelta(botDelta)}, LibreTranslate ${libreTranslateUsage}, total: ${totalUsage}.`;
 }
 
-async function translateToEnglish(text, fetchImpl, { endpoint, apiKey }) {
+function normalizeElongatedLetters(text) {
+  return text.replace(/(\p{L})\1{2,}/giu, '$1');
+}
+
+function getTypoCandidates(text, normalizedText) {
+  const candidates = new Set();
+  for (const wordMatch of text.matchAll(/\p{L}+/gu)) {
+    if (!/(\p{L})\1{2,}/iu.test(wordMatch[0])) continue;
+
+    const normalizedWord = normalizeElongatedLetters(wordMatch[0]);
+    const start = normalizeElongatedLetters(text.slice(0, wordMatch.index)).length;
+    const end = start + normalizedWord.length;
+    const letters = Array.from(normalizedWord);
+    if (letters.length < 4) continue;
+
+    for (let index = letters.length - 1; index >= 0; index -= 1) {
+      const correctedWord = [...letters.slice(0, index), ...letters.slice(index + 1)].join('');
+      candidates.add(`${normalizedText.slice(0, start)}${correctedWord}${normalizedText.slice(end)}`);
+    }
+  }
+  return [...candidates].filter(candidate => candidate !== normalizedText).slice(0, 5);
+}
+
+function emphasizeFirstTranslatedWord(text, shouldEmphasize) {
+  if (!shouldEmphasize) return text;
+  return text.replace(/\p{L}[\p{L}'’-]*/u, word => {
+    const vowelRuns = [...word.matchAll(/[aeiou]+/gi)];
+    const lastVowelRun = vowelRuns[vowelRuns.length - 1];
+    if (!lastVowelRun) return word;
+
+    const vowel = lastVowelRun[0].slice(-1);
+    return `${word.slice(0, lastVowelRun.index)}${vowel.repeat(3)}${word.slice(lastVowelRun.index + lastVowelRun[0].length)}`;
+  });
+}
+
+async function requestTranslation(text, fetchImpl, { endpoint, apiKey }) {
   const url = `${endpoint.replace(/\/+$/, '')}/translate`;
   const request = {
     q: text,
@@ -70,17 +105,37 @@ async function translateToEnglish(text, fetchImpl, { endpoint, apiKey }) {
   }
 
   const language = result.detectedLanguage.language.toLowerCase();
-  const languageName = {
-    cs: 'Czech',
-    en: 'English',
-    sk: 'Slovak',
-  }[language] || language;
   return {
-    text: language === 'cs' || language === 'sk'
-      ? result.translatedText
+    translatedText: result.translatedText,
+    language,
+    languageName: {
+      cs: 'Czech',
+      en: 'English',
+      sk: 'Slovak',
+    }[language] || language,
+  };
+}
+
+async function translateToEnglish(text, fetchImpl, options) {
+  const normalizedText = normalizeElongatedLetters(text);
+  let result = await requestTranslation(normalizedText, fetchImpl, options);
+
+  if (result.language !== 'cs' && result.language !== 'sk') {
+    for (const candidate of getTypoCandidates(text, normalizedText)) {
+      const correctedResult = await requestTranslation(candidate, fetchImpl, options);
+      if (correctedResult.language === 'cs' || correctedResult.language === 'sk') {
+        result = correctedResult;
+        break;
+      }
+    }
+  }
+
+  return {
+    text: result.language === 'cs' || result.language === 'sk'
+      ? emphasizeFirstTranslatedWord(result.translatedText, normalizedText !== text)
       : text,
-    language: languageName,
-    languageCode: language,
+    language: result.languageName,
+    languageCode: result.language,
   };
 }
 

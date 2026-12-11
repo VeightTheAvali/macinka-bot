@@ -85,6 +85,30 @@ test('translates Czech and Slovak messages, while keeping English unchanged', as
   }));
 });
 
+test('normalizes stretched Czech spelling, corrects one extra letter, and preserves emphasis', async () => {
+  const translationMessages = [];
+  const requests = [];
+  const fetchImpl = async (url, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    const responseByText = {
+      Ahoij: { translatedText: 'Ahoij', detectedLanguage: { language: 'en' } },
+      Ahoi: { translatedText: 'Ahoi', detectedLanguage: { language: 'en' } },
+      Ahoj: { translatedText: 'Hi', detectedLanguage: { language: 'cs' } },
+    };
+    return {
+      ok: true,
+      json: async () => responseByText[request.q],
+    };
+  };
+  const feature = createTestFeature(createClient(translationMessages, []), fetchImpl);
+
+  await feature.handleMessageCreate(createMessage('Ahoijjjjjj'));
+
+  assert.deepEqual(requests.map(request => request.q), ['Ahoij', 'Ahoi', 'Ahoj']);
+  assert.equal(translationMessages[0].content, '**Test User · Czech → English:**\nHiii');
+});
+
 test('ignores bots and messages outside the configured source channel', async () => {
   const fetchImpl = async () => {
     throw new Error('Translation should not be requested.');
