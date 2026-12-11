@@ -1,7 +1,9 @@
+import { MessageFlags } from 'discord.js';
 import { CHANNELS, WEATHER_TIMEZONE } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
-import { createWordleStatsEmbeds, createWordleStatusEmbed } from './embed.js';
+import { myStatsCommand } from './command.js';
+import { createPlayerStatsEmbed, createWordleStatsEmbeds, createWordleStatusEmbed } from './embed.js';
 import { fetchWordleResultMessages, isWordleResultsMessage } from './messages.js';
 import { calculateWordleStats } from './stats.js';
 
@@ -10,6 +12,7 @@ const WORDLE_OUTPUT_CHANNEL_ID = CHANNELS.wordleOutput;
 const WORDLE_STATS_STATE_PATH = new URL('../../.wordle-stats-state.json', import.meta.url);
 
 export function createWordleFeature(client) {
+  let latestStats = null;
   let wordleStatsMessage = null;
   let wordleStatsRefreshTimer = null;
   let wordleStatsRefreshInProgress = false;
@@ -114,6 +117,7 @@ export function createWordleFeature(client) {
       }
       const stats = calculateWordleStats(messages, WEATHER_TIMEZONE);
       await resolveWordleDisplayNames(stats);
+      latestStats = stats;
       const embeds = createWordleStatsEmbeds(stats);
       const messageOptions = { embeds, allowedMentions: { parse: [] } };
 
@@ -153,7 +157,39 @@ export function createWordleFeature(client) {
     wordleStatsRefreshTimer.unref();
   }
 
+  async function registerCommands() {
+    // Registering on the server (not globally) makes the command show up right away.
+    const channel = await getTextChannel(client, WORDLE_OUTPUT_CHANNEL_ID, 'Wordle stats output');
+    await channel.guild.commands.create(myStatsCommand.toJSON());
+  }
+
+  async function replyWithPlayerStats(interaction) {
+    const player = latestStats?.players.find(({ userId }) => userId === interaction.user.id);
+    let reply;
+    if (!latestStats) {
+      reply = { content: 'Wordle stats are not loaded yet. Try again in a moment.' };
+    } else if (!player) {
+      reply = { content: 'No Wordle results found for you yet.' };
+    } else {
+      reply = { embeds: [createPlayerStatsEmbed(player)] };
+    }
+    await interaction.reply({ ...reply, flags: MessageFlags.Ephemeral });
+  }
+
+  function handleInteraction(interaction) {
+    if (!interaction.isChatInputCommand() || interaction.commandName !== myStatsCommand.name) return;
+    void replyWithPlayerStats(interaction).catch(error => {
+      console.error('Failed to reply with Wordle stats:', error);
+    });
+  }
+
   async function initializeWordleStats() {
+    try {
+      await registerCommands();
+    } catch (error) {
+      console.error('Failed to register the /mystats command:', error);
+    }
+
     try {
       await restoreWordleStatsMessage();
       await refreshWordleStats();
@@ -181,5 +217,6 @@ export function createWordleFeature(client) {
     handleMessageCreate,
     handleMessageUpdate,
     handleMessageDelete,
+    handleInteraction,
   };
 }

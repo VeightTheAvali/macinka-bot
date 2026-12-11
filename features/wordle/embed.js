@@ -11,40 +11,99 @@ export function createWordleStatusEmbed(description) {
     .setDescription(description);
 }
 
+// Discord allows 6000 characters across all embeds in one message.
+const MESSAGE_LENGTH_BUDGET = 5900;
+const FIELDS_PER_EMBED = 25;
+const BAR_LENGTH = 10;
+
+function getPlayerName(player) {
+  return player.displayName || `Player ${player.userId.slice(-4)}`;
+}
+
+function formatSummary(player) {
+  const average = player.averageGuesses === null
+    ? '—'
+    : player.averageGuesses.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  return [
+    `🟩 **Wins:** ${player.wins} of ${player.games} (${(player.winRate * 100).toFixed(0)}%)`,
+    `🟨 **Average:** ${average} guesses`,
+    `🟥 **Unsolved:** ${player.losses}`,
+  ];
+}
+
+function formatStreak(player) {
+  return `🔥 **Streak:** ${player.currentStreak} · **Best:** ${player.bestStreak}`;
+}
+
+function formatDistribution(player) {
+  const rows = [
+    ...player.distribution.map((count, index) => ({
+      label: `${index + 1}️⃣`,
+      count,
+      square: index < 3 ? '🟩' : '🟨',
+    })),
+    { label: '❌', count: player.losses, square: '🟥' },
+  ];
+  const highest = Math.max(1, ...rows.map(row => row.count));
+  return rows.map(({ label, count, square }) => {
+    const bar = count
+      ? square.repeat(Math.max(1, Math.round((count / highest) * BAR_LENGTH)))
+      : '⬛';
+    return `${label} ${bar} ${count}`;
+  });
+}
+
 export function createWordleStatsEmbeds(stats) {
   const updatedAt = getLocalDateTime();
   const description = stats.players.length
-    ? `All-time results from ${stats.resultMessageCount} Wordle posts in <#${WORDLE_SOURCE_CHANNEL_ID}>. Average guesses count wins only.`
+    ? `All-time results from ${stats.resultMessageCount} Wordle posts in <#${WORDLE_SOURCE_CHANNEL_ID}>. Average guesses count wins only.\nUse \`/mystats\` to see your own guess chart.\n​`
     : `No Wordle result posts found in <#${WORDLE_SOURCE_CHANNEL_ID}>.`;
+  const footer = `Updated ${updatedAt.date} ${updatedAt.time} (${WEATHER_TIMEZONE})`;
   const players = [...stats.players].sort(
     (left, right) => right.games - left.games || right.wins - left.wins
   );
-  const pageCount = Math.max(1, Math.ceil(players.length / 25));
-  if (pageCount > 10) {
-    throw new Error(`Wordle stats exceed Discord's 10-embed message limit (${players.length} players).`);
+
+  const createPage = () => new EmbedBuilder().setColor(0x5865f2);
+  const pages = [createPage().setTitle('Wordle stats').setDescription(description)];
+  // Leave room for the footer and the "not shown" note.
+  let length = pages[0].length + footer.length + 100;
+  let shown = 0;
+
+  for (const player of players) {
+    const field = {
+      name: getPlayerName(player),
+      value: [
+        ...formatSummary(player),
+        `🎯 **Guesses 1–6:** ${player.distribution.join(' / ')}`,
+        formatStreak(player),
+        '​',
+      ].join('\n'),
+      inline: false,
+    };
+    length += field.name.length + field.value.length;
+    if (length > MESSAGE_LENGTH_BUDGET) break;
+    if (shown && shown % FIELDS_PER_EMBED === 0) pages.push(createPage());
+    pages.at(-1).addFields(field);
+    shown += 1;
   }
 
-  return Array.from({ length: pageCount }, (_, page) => {
-    const embed = new EmbedBuilder()
-      .setColor(0x5865f2)
-      .setTitle(pageCount > 1 ? `Wordle stats (${page + 1}/${pageCount})` : 'Wordle stats')
-      .setDescription(description)
-      .setFooter({ text: `Updated ${updatedAt.date} ${updatedAt.time} (${WEATHER_TIMEZONE})` });
-    const fields = players.slice(page * 25, (page + 1) * 25).map(player => {
-      const average = player.averageGuesses === null
-        ? '—'
-        : player.averageGuesses.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-      return {
-        name: player.displayName || `Player ${player.userId.slice(-4)}`,
-        value: [
-          `Games: ${player.games} · Wins: ${player.wins} (${(player.winRate * 100).toFixed(0)}%) · Avg: ${average}`,
-          `Guesses 1–6: ${player.distribution.join('/')} · Unsolved: ${player.losses}`,
-          `Streak: ${player.currentStreak} · Best: ${player.bestStreak}`,
-        ].join('\n'),
-        inline: false,
-      };
-    });
-    if (fields.length) embed.addFields(...fields);
-    return embed;
+  const hidden = players.length - shown;
+  pages.at(-1).setFooter({
+    text: hidden ? `${footer} · ${hidden} more players: use /mystats` : footer,
   });
+  return pages;
+}
+
+export function createPlayerStatsEmbed(player) {
+  return new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setTitle(`Wordle stats: ${getPlayerName(player)}`)
+    .setDescription([
+      ...formatSummary(player),
+      '',
+      '**Guess distribution**',
+      ...formatDistribution(player),
+      '',
+      formatStreak(player),
+    ].join('\n'));
 }

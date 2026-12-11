@@ -45,6 +45,7 @@ client.once(Events.ClientReady, readyClient => {
 client.on(Events.MessageCreate, wordle.handleMessageCreate);
 client.on(Events.MessageUpdate, wordle.handleMessageUpdate);
 client.on(Events.MessageDelete, wordle.handleMessageDelete);
+client.on(Events.InteractionCreate, wordle.handleInteraction);
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);
