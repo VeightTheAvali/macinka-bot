@@ -4,13 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { CHANNELS } from '../../lib/config.js';
-import { createTwitterFeature, parseTwitterFeed, toFixupxLink } from './index.js';
+import { createTwitterFeature, parseTwitterTimeline, toFixupxLink } from './index.js';
 
-const sampleFeed = posts => (
-  `<?xml version="1.0"?><rss><channel>${posts.map(({ id, link }) => (
-    `<item><guid>${id}</guid><link>${link}</link></item>`
-  )).join('')}</channel></rss>`
-);
+const sampleTimeline = posts => ({
+  code: 200,
+  results: posts.map(({ id, link, author = 'Example' }) => ({
+    type: 'status',
+    id,
+    url: link,
+    author: { screen_name: author },
+  })),
+});
 
 function withTempFiles(accounts, run) {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'twitter-feed-'));
@@ -22,15 +26,19 @@ function withTempFiles(accounts, run) {
   });
 }
 
-test('parses RSS posts and converts X URLs into fixupx links', () => {
-  const xml = sampleFeed([{
+test('parses FxEmbed timeline statuses and converts X URLs into fixupx links', () => {
+  const timeline = sampleTimeline([{
     id: 'post-1',
     link: 'https://x.com/example/status/1?ref=home&amp;src=share',
+  }, {
+    id: 'repost-1',
+    link: 'https://x.com/original/status/2',
+    author: 'original',
   }]);
 
-  assert.deepEqual(parseTwitterFeed(xml), [{
+  assert.deepEqual(parseTwitterTimeline(timeline, 'EXAMPLE'), [{
     id: 'post-1',
-    link: 'https://x.com/example/status/1?ref=home&src=share',
+    link: 'https://x.com/example/status/1?ref=home&amp;src=share',
   }]);
   assert.equal(
     toFixupxLink('https://twitter.com/example/status/1'),
@@ -42,7 +50,7 @@ test('parses RSS posts and converts X URLs into fixupx links', () => {
 test('initializes without backfilling, then forwards new posts once in chronological order', async () => {
   await withTempFiles(['Example'], async ({ accountsPath, statePath }) => {
     const sent = [];
-    let feed = sampleFeed([
+    let timeline = sampleTimeline([
       { id: 'post-2', link: 'https://x.com/Example/status/2' },
       { id: 'post-1', link: 'https://x.com/Example/status/1' },
     ]);
@@ -61,20 +69,25 @@ test('initializes without backfilling, then forwards new posts once in chronolog
       accountsPath,
       statePath,
       fetchImpl: async (url, options) => {
-        assert.match(url, /fxtwitter\.com\/example\/feed\.xml\?count=20$/);
+        assert.match(url, /api\.fxtwitter\.com\/2\/profile\/example\/statuses\?count=20&with_replies=1&since=0$/);
         assert.ok(options.headers['User-Agent']);
-        return { ok: true, text: async () => feed };
+        return { ok: true, json: async () => timeline };
       },
     });
 
     await feature.poll();
     assert.equal(sent.length, 0);
 
-    feed = sampleFeed([
+    timeline = sampleTimeline([
       { id: 'post-4', link: 'https://x.com/Example/status/4' },
       { id: 'post-3', link: 'https://x.com/Example/status/3' },
       { id: 'post-2', link: 'https://x.com/Example/status/2' },
       { id: 'post-1', link: 'https://x.com/Example/status/1' },
+      {
+        id: 'repost-1',
+        link: 'https://x.com/Other/status/5',
+        author: 'Other',
+      },
     ]);
     await feature.poll();
 

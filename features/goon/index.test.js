@@ -12,15 +12,22 @@ function createStateDirectory() {
 
 function createInteraction(commandName, userId = '123') {
   let reply;
+  let deferred = false;
   return {
     commandName,
     user: { id: userId },
     isChatInputCommand: () => true,
-    reply: async payload => {
+    deferReply: async () => {
+      deferred = true;
+    },
+    editReply: async payload => {
       reply = payload;
     },
     get replyPayload() {
       return reply;
+    },
+    get deferred() {
+      return deferred;
     },
   };
 }
@@ -32,6 +39,7 @@ test('increments and persists each user count independently', async () => {
     const feature = createGoonFeature({}, { statePath });
     const first = createInteraction('goon', '123');
     await feature.handleInteraction(first);
+    assert.equal(first.deferred, true);
     assert.match(first.replyPayload.content, /1/);
 
     const second = createInteraction('goon', '456');
@@ -83,6 +91,7 @@ test('leaderboard sorts by count and registers both slash commands to the bot gu
 
     const leaderboard = createInteraction('leaderboard');
     await feature.handleInteraction(leaderboard);
+    assert.equal(leaderboard.deferred, true);
     assert.ok(leaderboard.replyPayload.content.indexOf('<@456>') < leaderboard.replyPayload.content.indexOf('<@123>'));
     assert.deepEqual(leaderboard.replyPayload.allowedMentions.parse, []);
   } finally {

@@ -8,33 +8,19 @@ const ACCOUNTS_PATH = fileURLToPath(new URL('./accounts.json', import.meta.url))
 const STATE_PATH = fileURLToPath(new URL('../../.twitter-posts-state.json', import.meta.url));
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
 
-function decodeXml(value) {
-  return value
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number.parseInt(code, 10)))
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
-}
-
-function readTag(xml, tagName) {
-  const escapedTagName = tagName.replace(':', '\\:');
-  const match = xml.match(new RegExp(`<${escapedTagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escapedTagName}\\s*>`, 'i'));
-  return match ? decodeXml(match[1].trim()) : '';
-}
-
-export function parseTwitterFeed(xml) {
-  return [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item\s*>/gi)]
-    .map(([, item]) => {
-      const link = readTag(item, 'link');
-      const id = readTag(item, 'guid') || link;
-      if (!id || !link) return null;
-      return { id, link };
-    })
-    .filter(Boolean);
+export function parseTwitterTimeline(payload, account) {
+  if (!Array.isArray(payload?.results)) {
+    throw new Error('FxEmbed returned an invalid profile timeline response.');
+  }
+  const accountName = account.toLowerCase();
+  return payload.results
+    .filter(post => (
+      post.type === 'status'
+      && typeof post.id === 'string'
+      && typeof post.url === 'string'
+      && post.author?.screen_name?.toLowerCase() === accountName
+    ))
+    .map(post => ({ id: post.id, link: post.url }));
 }
 
 export function toFixupxLink(postLink) {
@@ -42,10 +28,10 @@ export function toFixupxLink(postLink) {
   try {
     url = new URL(postLink);
   } catch {
-    throw new Error(`Twitter feed returned an invalid post URL: ${postLink}`);
+    throw new Error(`FxEmbed returned an invalid post URL: ${postLink}`);
   }
   if (!['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'].includes(url.hostname.toLowerCase())) {
-    throw new Error(`Twitter feed returned an unsupported post host: ${url.hostname}`);
+    throw new Error(`FxEmbed returned an unsupported post host: ${url.hostname}`);
   }
   url.protocol = 'https:';
   url.hostname = 'fixupx.com';
@@ -86,18 +72,19 @@ export function createTwitterFeature(client, {
 } = {}) {
   const accounts = loadAccounts(accountsPath);
   const lastPostByAccount = loadState(statePath);
+  const lastErrorByAccount = new Map();
   let pollInProgress = false;
 
   async function fetchAccountFeed(account) {
-    const url = `https://fxtwitter.com/${encodeURIComponent(account)}/feed.xml?count=20`;
+    const url = `https://api.fxtwitter.com/2/profile/${encodeURIComponent(account)}/statuses?count=20&with_replies=1&since=0`;
     const response = await fetchImpl(url, {
-      headers: { 'User-Agent': 'macinka-bot/1.0 (RSS feed reader)' },
+      headers: { 'User-Agent': 'macinka-bot/1.0' },
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) {
-      throw new Error(`FxEmbed feed request for @${account} failed with status ${response.status}.`);
+      throw new Error(`FxEmbed could not retrieve a timeline for @${account} (HTTP ${response.status}); its upstream may be temporarily unable to serve this profile.`);
     }
-    return parseTwitterFeed(await response.text());
+    return parseTwitterTimeline(await response.json(), account);
   }
 
   async function pollAccount(account) {
@@ -141,8 +128,15 @@ export function createTwitterFeature(client, {
       for (const account of accounts) {
         try {
           await pollAccount(account);
+          if (lastErrorByAccount.has(account)) {
+            console.log(`X post polling recovered for @${account}.`);
+            lastErrorByAccount.delete(account);
+          }
         } catch (error) {
-          console.error(`Failed to poll X posts for @${account}:`, error);
+          if (lastErrorByAccount.get(account) !== error.message) {
+            console.error(`Failed to poll X posts for @${account}:`, error);
+            lastErrorByAccount.set(account, error.message);
+          }
         }
       }
     } finally {

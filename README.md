@@ -8,7 +8,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 - **City of the Day:** Selects a populated place from a GeoNames-backed dataset and posts a Wikipedia summary with source attribution.
 - **Wordle stats:** Reads daily result summaries, maintains a pinned statistics board, and provides `/mystats` and `/devstats`.
 - **Goon counter:** `/goon` increments your persistent personal count; `/leaderboard` displays the top ten counts.
-- **X posts:** Polls the free FxEmbed RSS feed for accounts in `features/twitter/accounts.json` and posts new links with `fixupx.com` previews. This third-party feed may be rate-limited or unavailable.
+- **X posts:** Polls FxEmbed's no-key profile timeline API for accounts in `features/twitter/accounts.json` and posts new links with `fixupx.com` previews. This third-party service may be rate-limited or unavailable.
 - **Message translation:** Mirrors new messages from the Wordle source channel to a translation channel. LibreTranslate detects the source language; Czech and Slovak text is translated to English and labeled with its source language, while English and other detected languages are forwarded unchanged. A separate message in the memory/admin channel reports processing time and approximate RSS change for each forwarded message.
 - **Memory reporting:** Prints bot and local LibreTranslate process memory, plus their combined total, at startup and once per minute; it posts the same report at startup and every five minutes. Remote LibreTranslate instances are reported as not detected.
 - **Health endpoint:** Serves a health response at `/` on port `3000` by default.
@@ -21,7 +21,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 4. Invite the bot to the server with the permissions and intent described below.
 5. Run `npm install`, then `npm start`.
 
-Add X usernames without `@` to `features/twitter/accounts.json`, for example `["NASA", "xdevelopers"]`. On first run the bot records the latest post for each account without backfilling older posts; later posts are checked every three minutes. The free RSS bridge is operated by a third party and may stop working or change its limits.
+Add X usernames without `@` to `features/twitter/accounts.json`, for example `["NASA", "xdevelopers"]`. On first run the bot records the latest post for each account without backfilling older posts; later posts are checked every three minutes. This no-key FxEmbed API is operated by a third party and may stop working or change its limits.
 
 The weather and City of the Day posts run at 08:00 in the `Europe/Prague` timezone by default. Set `WEATHER_POST_TIME` (`HH:MM`) and `WEATHER_TIMEZONE` in `.env` to change the schedule. If the bot starts after the scheduled time, it posts that day's messages on startup.
 

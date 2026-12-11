@@ -42,10 +42,11 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
 
   async function incrementGoonCount(interaction) {
     const userId = interaction.user.id;
-    counts[userId] = (counts[userId] || 0) + 1;
-    writeJsonState(statePath, counts);
-    await interaction.reply({
-      content: `Goon count: **${counts[userId]}**`,
+    const count = (counts[userId] || 0) + 1;
+    writeJsonState(statePath, { ...counts, [userId]: count });
+    counts[userId] = count;
+    await interaction.editReply({
+      content: `Goon count: **${count}**`,
       allowedMentions: { parse: [] },
     });
   }
@@ -60,15 +61,28 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
       )).join('\n')}`
       : 'The goon leaderboard is empty. Use `/goon` to get started.';
 
-    await interaction.reply({ content, allowedMentions: { parse: [] } });
+    await interaction.editReply({ content, allowedMentions: { parse: [] } });
   }
 
   async function handleInteraction(interaction) {
     if (!interaction.isChatInputCommand()) return;
-    if (interaction.commandName === goonCommand.name) {
-      await incrementGoonCount(interaction);
-    } else if (interaction.commandName === leaderboardCommand.name) {
-      await showLeaderboard(interaction);
+    const handlers = {
+      [goonCommand.name]: incrementGoonCount,
+      [leaderboardCommand.name]: showLeaderboard,
+    };
+    const handler = handlers[interaction.commandName];
+    if (!handler) return;
+
+    console.log(`Received /${interaction.commandName}.`);
+    await interaction.deferReply();
+    try {
+      await handler(interaction);
+    } catch (error) {
+      console.error(`Failed to execute /${interaction.commandName}:`, error);
+      await interaction.editReply({
+        content: `Could not complete /${interaction.commandName}. Please try again later.`,
+        allowedMentions: { parse: [] },
+      });
     }
   }
 
