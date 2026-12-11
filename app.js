@@ -2,9 +2,10 @@ import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
-import { PORT } from './lib/config.js';
+import { CHANNELS, PORT } from './lib/config.js';
 import { createHealthServer } from './lib/health-server.js';
-import { logMemoryUsage } from './lib/memory-log.js';
+import { getTextChannel } from './lib/discord-channels.js';
+import { getMemoryUsageMessage, logMemoryUsage } from './lib/memory-log.js';
 
 const client = new Client({
   intents: [
@@ -20,6 +21,11 @@ const weather = createWeatherFeature(client);
 const cityOfDay = createCityOfDayFeature(client);
 const wordle = createWordleFeature(client);
 const server = createHealthServer();
+
+async function sendMemoryUsage() {
+  const channel = await getTextChannel(client, CHANNELS.memoryUsage, 'Memory usage');
+  await channel.send(getMemoryUsageMessage());
+}
 
 async function runDailyPosts() {
   await weather.checkSchedule();
@@ -63,6 +69,15 @@ async function start() {
   logMemoryUsage();
   const memoryLogInterval = setInterval(logMemoryUsage, 60_000);
   memoryLogInterval.unref();
+  const memoryMessageInterval = setInterval(() => {
+    void sendMemoryUsage().catch(error => {
+      console.error('Failed to send memory usage:', error);
+    });
+  }, 5 * 60_000);
+  memoryMessageInterval.unref();
+  void sendMemoryUsage().catch(error => {
+    console.error('Failed to send memory usage:', error);
+  });
   server.listen(PORT, () => {
     console.log('Listening on port', PORT);
   });

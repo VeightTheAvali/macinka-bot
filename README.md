@@ -11,7 +11,7 @@ This bot posts a daily forecast from [Open-Meteo](https://open-meteo.com/) as a 
 
 The bot posts at 08:00 in the `Europe/Prague` timezone by default. The City of the Day posts at the same time. Set `WEATHER_POST_TIME` (`HH:MM`) and `WEATHER_TIMEZONE` in `.env` to change the schedule. If the bot starts after the scheduled time, it posts that day's messages on startup. The weather message ID is stored locally in `.weather-message.json` so hourly edits can resume after a restart; the daily spotlight date is saved in `.city-of-day-state.json` to avoid duplicate posts. The City of the Day embed links to its Wikipedia article and includes GeoNames and Wikipedia attribution.
 
-The bot also listens on port `3000` by default (or the `PORT` environment variable) and returns a health response at `/`. Memory usage is printed at startup and once per minute.
+The bot also listens on port `3000` by default (or the `PORT` environment variable) and returns a health response at `/`. Memory usage is printed at startup and once per minute, and posted to channel `1553147882520051722` at startup and every five minutes.
 
 ## Project layout
 
