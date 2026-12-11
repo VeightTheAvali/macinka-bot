@@ -1,26 +1,61 @@
-# Daily weather Discord bot
+# Discord bot
 
-This bot posts a daily forecast from [Open-Meteo](https://open-meteo.com/) as a formatted Discord embed in channel `1580581733655642142`, then edits that same message hourly with updated current conditions. It also randomly selects a populated place from the 31,793-place [GeoNames-backed city dataset](https://randomapi.dev/apis/cities) and posts its Wikipedia summary in channel `1580603022025818312`. Each city in the weather list includes current temperature, feels-like temperature, humidity, wind speed, today's high/low, weather description, precipitation chance, UV index, sunrise, and sunset. Edit `features/weather/cities.json` to adjust the weather locations; the City of the Day is chosen independently.
+A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wordle statistics, and process memory reporting. Its channel IDs and role name are configured in `lib/config.js`; update them to match the Discord server where the bot will run. The project currently uses one shared set of channel IDs, rather than separate per-server settings.
+
+## Features
+
+- **Weather:** Posts a daily forecast as an embed and updates that message hourly with current conditions. Locations are listed in `features/weather/cities.json`; each forecast includes temperature, feels-like temperature, humidity, wind, today's high and low, conditions, precipitation chance, UV index, sunrise, and sunset.
+- **City of the Day:** Selects a populated place from a GeoNames-backed dataset and posts a Wikipedia summary with source attribution.
+- **Wordle stats:** Reads daily result summaries, maintains a pinned statistics board, and provides `/mystats` and `/devstats`.
+- **Memory reporting:** Prints process memory usage at startup and once per minute, and posts the same report at startup and every five minutes.
+- **Health endpoint:** Serves a health response at `/` on port `3000` by default.
 
 ## Setup
 
 1. Install Node.js 18 or newer.
-2. Set `DISCORD_TOKEN` in the local `.env` file.
-3. Add the bot to the server and configure the required channel permissions and intents below.
-4. Run `npm install`, then `npm start`.
+2. Set `DISCORD_TOKEN` in a local `.env` file.
+3. Set the channel IDs and developer role name in `lib/config.js` for your deployment.
+4. Invite the bot to the server with the permissions and intent described below.
+5. Run `npm install`, then `npm start`.
 
-The bot posts at 08:00 in the `Europe/Prague` timezone by default. The City of the Day posts at the same time. Set `WEATHER_POST_TIME` (`HH:MM`) and `WEATHER_TIMEZONE` in `.env` to change the schedule. If the bot starts after the scheduled time, it posts that day's messages on startup. The weather message ID is stored locally in `.weather-message.json` so hourly edits can resume after a restart; the daily spotlight date is saved in `.city-of-day-state.json` to avoid duplicate posts. The City of the Day embed links to its Wikipedia article and includes GeoNames and Wikipedia attribution.
+The weather and City of the Day posts run at 08:00 in the `Europe/Prague` timezone by default. Set `WEATHER_POST_TIME` (`HH:MM`) and `WEATHER_TIMEZONE` in `.env` to change the schedule. If the bot starts after the scheduled time, it posts that day's messages on startup.
 
-The bot also listens on port `3000` by default (or the `PORT` environment variable) and returns a health response at `/`. Memory usage is printed at startup and once per minute, and posted to channel `1553147882520051722` at startup and every five minutes.
+Optional environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `WEATHER_POST_TIME` | `08:00` | Daily post time in 24-hour `HH:MM` format |
+| `WEATHER_TIMEZONE` | `Europe/Prague` | Timezone used for daily schedules and Wordle dates |
+| `PORT` | `3000` | Port for the health endpoint |
+
+## Discord configuration
+
+`CHANNELS` in `lib/config.js` maps each feature to a channel. The IDs currently in the file are for this deployment; replace them with channels from your server.
+
+| Config key | Used for |
+| --- | --- |
+| `weather` | Daily forecast and hourly updates |
+| `cityOfDay` | Daily city spotlight |
+| `wordleSource` | Wordle result messages |
+| `wordleOutput` | Pinned Wordle stats board |
+| `memoryUsage` | Periodic memory reports |
+
+Enable the **Message Content Intent** in the Discord Developer Portal so the bot can read Wordle result messages. Grant the bot:
+
+- **Source channel:** View Channel and Read Message History.
+- **Weather channel:** View Channel, Read Message History, Send Messages, and Embed Links.
+- **City of the Day channel:** View Channel, Send Messages, and Embed Links.
+- **Memory channel:** View Channel and Send Messages.
+- **Wordle stats channel:** View Channel, Read Message History, Send Messages, Embed Links, and Manage Messages (to edit and pin the board).
+
+## Data and persistence
+
+The weather message ID is stored in `.weather-message.json` so hourly updates can resume after a restart. The last City of the Day is stored in `.city-of-day-state.json` to avoid duplicate daily posts. Wordle results are cached in `.wordle-stats-cache.json`, so after the initial scan only newer messages are read. Edits and deletions made while the bot is offline are not detected; delete the cache file to trigger a full rescan. The pinned stats board message ID is stored in `.wordle-stats-state.json`.
+
+Anyone can use `/mystats` to view their own stats and guess chart in a private reply. `/devstats` is limited to members with the configured developer role and shows the saved stats and cache file. The pinned board hides players whose last game was more than seven days ago, while `/mystats` remains available to them. Result lines must include a score (`1/6` through `6/6` or `X/6`) followed by Discord user mentions.
 
 ## Project layout
 
-- `app.js`: Discord client, event wiring and login.
-- `features/`: one folder per feature (`weather`, `city-of-day`, `wordle`).
-- `lib/`: shared helpers (config, time, saved state, health server, memory logging).
-
-## Wordle stats
-
-The bot reads daily result summaries from channel `1549771540214849599` and keeps one pinned stats embed updated in channel `1580642759772217354`. Found results are saved in `.wordle-stats-cache.json` with the time of the last update, so after a restart only newer messages are read. Edits and deletions made while the bot is offline are not noticed; delete that file to rescan everything. It refreshes on startup and when a result message is created, edited, or deleted. On first startup it posts a loading message before scanning history and logs progress for every 1,000 source messages. Anyone can run `/mystats` to see their own stats and guess chart in a reply only they can see. Members with the `Developer` role can run `/devstats` to see the saved stats and download the cache file. The pinned board hides players whose last game is more than 7 days old; `/mystats` still works for them. Result lines must include a score (`1/6` through `6/6` or `X/6`) followed by Discord user mentions; the bot calculates games, wins and win rate, average guesses on wins, guess distribution, and current/best streaks.
-
-Enable the **Message Content Intent** for the bot in the Discord Developer Portal. Give it **View Channel** and **Read Message History** in the source channel. In the output channel, allow **View Channel**, **Read Message History**, **Send Messages**, **Embed Links**, and **Manage Messages** so it can create, edit, and pin the stats message. The pinned message ID is stored in `.wordle-stats-state.json`.
+- `app.js`: Discord client, event wiring, and login.
+- `features/`: feature implementations (`weather`, `city-of-day`, and `wordle`).
+- `lib/`: shared configuration, time, persistence, channel, health-server, and memory-logging helpers.
