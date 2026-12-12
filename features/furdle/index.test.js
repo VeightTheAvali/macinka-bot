@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { UPLOAD_PROMPT_MARKER, createFurdleFeature } from './index.js';
 
@@ -10,7 +10,7 @@ function setup(names = ['Roxy', 'Zip']) {
   writeFileSync(namesPath, JSON.stringify(names));
   const client = { user: { id: 'bot' } };
   const fetchImpl = async () => ({ ok: true, text: async () => 'Kibbit\nroxy\nAkira Gold\nKibbit\n' });
-  const feature = createFurdleFeature(client, { namesPath, fetchImpl });
+  const feature = createFurdleFeature(client, { namesPath, fetchImpl, dailyPath: join(dirname(namesPath), 'daily.json') });
   return { feature, namesPath };
 }
 
@@ -65,4 +65,37 @@ test('/furdle add with names adds them', async () => {
   await settle();
   assert.deepEqual(JSON.parse(readFileSync(namesPath, 'utf8')), ['Roxy', 'Zip', 'Nova', 'Dolfy']);
   assert.match(reply.content, /Added \*\*2\*\* names/);
+});
+
+function play(feature, userId, subcommand, name) {
+  return new Promise(resolve => {
+    feature.handleInteraction({
+      isChatInputCommand: () => true,
+      commandName: 'furdle',
+      user: { id: userId, tag: 'user#0' },
+      options: { getSubcommand: () => subcommand, getString: () => name },
+      reply: async payload => resolve(payload),
+      followUp: async () => {},
+    });
+  });
+}
+
+test('/furdle start shows the guess command and gives everyone the same name', async () => {
+  const { feature } = setup(['Roxy', 'Nova']);
+  const a = await play(feature, '1', 'start');
+  const b = await play(feature, '2', 'start');
+  assert.equal(a.embeds[0].data.title, b.embeds[0].data.title);
+  const fields = a.embeds[0].data.fields.map(field => field.name);
+  assert.deepEqual(fields, ['How to guess', 'Keyboard']);
+  assert.match(a.embeds[0].data.fields[0].value, /\/furdle guess name:/);
+});
+
+test('a finished game cannot be replayed the same day', async () => {
+  const { feature } = setup(['Roxy', 'Nova']);
+  await play(feature, '1', 'start');
+  await play(feature, '1', 'giveup');
+  const again = await play(feature, '1', 'start');
+  assert.match(again.embeds[0].data.footer.text, /already played/);
+  const guess = await play(feature, '1', 'guess', 'Roxy');
+  assert.match(guess.content, /already finished/);
 });

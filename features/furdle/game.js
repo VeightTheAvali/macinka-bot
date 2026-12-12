@@ -144,8 +144,6 @@ export function shareText(game) {
 }
 
 const RANK = { absent: 1, present: 2, correct: 3 };
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-
 // Best status seen for each guessed character, like Wordle's keyboard colours.
 export function letterStatuses(game) {
   const statuses = {};
@@ -157,15 +155,23 @@ export function letterStatuses(game) {
   return statuses;
 }
 
-export function renderLetters(game) {
+const KEYBOARD_ROWS = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+const ANSI = { correct: '1;32', present: '1;33', absent: '1;30', untried: '0;37' };
+
+// A keyboard in a Discord "ansi" code block. Each key also has a marker so it still
+// reads without colours: [A] right spot, (A) wrong spot, "." not in the name, plain A not tried.
+export function renderKeyboard(game) {
   const statuses = letterStatuses(game);
-  const used = Object.keys(statuses).sort();
-  const pick = status => used.filter(char => statuses[char] === status);
-  const format = chars => (chars.length ? chars.join(' ') : '-');
-  return [
-    `🟩 Right spot: ${format(pick('correct'))}`,
-    `🟨 Wrong spot: ${format(pick('present'))}`,
-    `⬛ Not in name: ${format(pick('absent'))}`,
-    `⬜ Not tried: ${format(ALPHABET.filter(char => !statuses[char]))}`,
-  ].join('\n');
+  const key = char => {
+    const status = statuses[char] || 'untried';
+    const text = { correct: `[${char}]`, present: `(${char})`, absent: ' . ', untried: ` ${char} ` }[status];
+    return `\u001b[${ANSI[status]}m${text}\u001b[0m`;
+  };
+  const rows = KEYBOARD_ROWS.map((row, index) => ' '.repeat(index * 2) + row.split('').map(key).join(''));
+  // Digits only appear once guessed, so they do not give the name away.
+  const digits = '0123456789'.split('').filter(char => statuses[char]);
+  if (digits.length) rows.push(digits.map(key).join(''));
+  return ['```ansi', ...rows, '```'].join('\n');
 }
+
+export const KEYBOARD_LEGEND = '🟩 `[A]` right spot · 🟨 `(A)` wrong spot · ⬛ `.` not in name · plain = not tried';

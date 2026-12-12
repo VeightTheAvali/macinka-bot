@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  applyGuess, createGame, letterStatuses, loadNames, mergeNames, normalizeName, parseNameList, renderLetters,
+  applyGuess, createGame, letterStatuses, loadNames, mergeNames, normalizeName, parseNameList, renderKeyboard,
   scoreGuess, shareText, validateGuess, validateName,
 } from './game.js';
 
@@ -49,11 +49,15 @@ test('tracks used and unused letters with their best status', () => {
   assert.equal(statuses.M, 'correct');
   assert.equal(statuses.O, 'present');
   assert.equal(statuses.E, 'absent');
-  const text = renderLetters(game);
-  assert.match(text, /Right spot: G M N\n/);
-  assert.match(text, /Wrong spot: A O\n/);
-  assert.match(text, /Not in name: E Y\n/);
-  assert.doesNotMatch(text.split('\n')[3].split(': ')[1], /[AEGMNOY]/);
+  const text = renderKeyboard(game).replace(/\u001b\[[0-9;]*m/g, '');
+  assert.match(text, /\[M\]/);
+  assert.match(text, /\[G\]/);
+  assert.match(text, /\(O\)/);
+  assert.match(text, /\(A\)/);
+  // E and Y are not in MANGO, so they are shown as ".", not as letters.
+  assert.doesNotMatch(text, /[EY]/);
+  // Letters that were never guessed stay visible.
+  assert.match(text, / Q  W /);
 });
 
 test('names with spaces and symbols are guessed by their letters only', () => {

@@ -3,11 +3,14 @@ import { fileURLToPath } from 'node:url';
 import { CHANNELS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { writeJsonState } from '../../lib/json-state.js';
+import { getLocalDateTime } from '../../lib/time.js';
+import { createDailyStore } from './daily.js';
 import {
-  MAX_GUESSES, MAX_RAW_LENGTH, applyGuess, createGame, loadNames, mergeNames, parseNameList, pickName,
-  renderBoard, renderLetters, shareText, validateGuess,
+  MAX_GUESSES, MAX_RAW_LENGTH, applyGuess, createGame, loadNames, mergeNames, parseNameList,
+  renderBoard, renderKeyboard, KEYBOARD_LEGEND, shareText, validateGuess,
 } from './game.js';
 
+const DAILY_STATE_PATH = fileURLToPath(new URL('../../.furdle-daily.json', import.meta.url));
 const NAMES_PATH = fileURLToPath(new URL('./names.json', import.meta.url));
 // The bot's "reply with a .txt file" message starts with this, so replies can be recognised after a restart.
 export const UPLOAD_PROMPT_MARKER = '📄 **Furdle name upload**';
@@ -15,10 +18,10 @@ const MAX_FILE_BYTES = 100_000;
 
 export const furdleCommand = new SlashCommandBuilder()
   .setName('furdle')
-  .setDescription('Guess the fursuiter name, Wordle style')
+  .setDescription('Daily fursuiter name guessing game, Wordle style')
   .addSubcommand(subcommand => subcommand
     .setName('start')
-    .setDescription('Start a new Furdle game'))
+    .setDescription("Start (or continue) today's Furdle"))
   .addSubcommand(subcommand => subcommand
     .setName('guess')
     .setDescription('Guess the fursuiter name')
@@ -46,7 +49,14 @@ function buildEmbed(game, note) {
     .setTitle(title)
     .setColor(COLORS[game.status])
     .setDescription(renderBoard(game));
-  if (game.guesses.length > 0) embed.addFields({ name: 'Letters', value: renderLetters(game) });
+  if (game.status === 'playing') {
+    embed.addFields(
+      { name: 'How to guess', value: `Type \`/furdle guess name:\` followed by a ${game.answer.length}-letter name, e.g. \`/furdle guess name:Roxy\`.` },
+      { name: 'Keyboard', value: `${renderKeyboard(game)}\n${KEYBOARD_LEGEND}` },
+    );
+  } else if (game.guesses.length > 0) {
+    embed.addFields({ name: 'Keyboard', value: `${renderKeyboard(game)}\n${KEYBOARD_LEGEND}` });
+  }
   if (note) embed.setFooter({ text: note });
   return embed;
 }
@@ -66,11 +76,13 @@ export function formatAddResult({ names, added, duplicates, invalid }) {
 
 export function createFurdleFeature(client, {
   namesPath = NAMES_PATH,
+  dailyPath = DAILY_STATE_PATH,
+  getDate = () => getLocalDateTime().date,
   random = Math.random,
   fetchImpl = fetch,
 } = {}) {
-  // One game per user, kept in memory; a restart clears unfinished games.
-  const games = new Map();
+  // Everyone gets the same name each day. It and every player's guesses are saved to disk.
+  const daily = createDailyStore({ path: dailyPath, getDate, random });
   // Additions run one at a time so two uploads can't overwrite each other.
   let writeQueue = Promise.resolve();
 
@@ -91,15 +103,10 @@ export function createFurdleFeature(client, {
     return run;
   }
 
-  function startGame(userId) {
-    // Re-read the file each game so new names work without a restart.
-    const game = createGame(pickName(loadNames(namesPath), random));
-    games.set(userId, game);
-    return game;
-  }
+  const saveGame = (userId, game) => daily.saveGame(loadNames(namesPath), userId, game);
 
   async function finish(interaction, game) {
-    games.delete(interaction.user.id);
+    saveGame(interaction.user.id, game);
     await interaction.reply({ embeds: [buildEmbed(game)], flags: MessageFlags.Ephemeral });
     // Post the spoiler-free result grid publicly.
     await interaction.followUp({ content: `<@${interaction.user.id}>\n${shareText(game)}`, allowedMentions: { users: [] } });
@@ -126,23 +133,33 @@ export function createFurdleFeature(client, {
       return;
     }
 
+    const names = loadNames(namesPath);
+    let game = daily.getGame(names, userId);
+
     if (subcommand === 'start') {
-      const game = startGame(userId);
-      await interaction.reply({
-        embeds: [buildEmbed(game, 'Use /furdle guess to play. Spaces and symbols in names are ignored. Starting again replaces your current game.')],
-        flags: MessageFlags.Ephemeral,
-      });
+      if (!game) {
+        game = createGame(daily.today(names).name);
+        daily.saveGame(names, userId, game);
+      }
+      const note = game.status === 'playing'
+        ? "Everyone gets the same name today. Spaces and symbols in names are ignored."
+        : "You already played today's Furdle. A new name comes tomorrow!";
+      await interaction.reply({ embeds: [buildEmbed(game, note)], flags: MessageFlags.Ephemeral });
       return;
     }
 
-    const game = games.get(userId);
     if (!game) {
-      await interaction.reply({ content: 'You have no Furdle game running. Use `/furdle start` first.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: "You haven't started today's Furdle. Use `/furdle start` first.", flags: MessageFlags.Ephemeral });
+      return;
+    }
+    if (game.status !== 'playing') {
+      await interaction.reply({ content: "You already finished today's Furdle. A new name comes tomorrow!", embeds: [buildEmbed(game)], flags: MessageFlags.Ephemeral });
       return;
     }
 
     if (subcommand === 'giveup') {
       game.status = 'lost';
+      game.gaveUp = true;
       await finish(interaction, game);
       return;
     }
@@ -155,6 +172,7 @@ export function createFurdleFeature(client, {
     }
 
     applyGuess(game, guess);
+    saveGame(userId, game);
     if (game.status !== 'playing') {
       await finish(interaction, game);
       return;
@@ -204,5 +222,5 @@ export function createFurdleFeature(client, {
     });
   }
 
-  return { initialize: registerCommands, handleInteraction, handleMessageCreate, addNames, games };
+  return { initialize: registerCommands, handleInteraction, handleMessageCreate, addNames, daily };
 }

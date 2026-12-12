@@ -25,7 +25,7 @@ export function createHelpFeature(client) {
         { name: '/goon use', value: 'Add one to your goon count.' },
         { name: '/goon reset|decrease|increase|set', value: 'Manage another member\'s count. Requires Manage Messages.' },
         { name: '/leaderboard', value: 'Show the top ten goon counts.' },
-        { name: '/furdle start|guess|giveup', value: 'Play Wordle with fursuiter names.' },
+        { name: '/furdle start|guess|giveup', value: "Today's Furdle: the same fursuiter name for everyone, guess with /furdle guess." },
         { name: '/furdle add', value: 'Add fursuiter names, or reply to the bot with a .txt file of names.' },
         { name: '/convert file', value: 'Convert video, audio and images, e.g. mp4 to mp3, jpg to png, video to gif.' },
         { name: '/convert gif', value: 'Turn up to 10 images into an animated GIF.' },
