@@ -24,6 +24,9 @@ function createGuild(memberIds = [], roleHolderIds = []) {
       },
     }];
   }));
+  Object.defineProperty(role, 'members', {
+    get: () => new Map([...members].filter(([, member]) => member.roles.cache.has(role.id))),
+  });
   return {
     commands: { create: async () => {} },
     roles: { fetch: async roleId => (roleId === role.id ? role : null) },
@@ -244,6 +247,32 @@ test('moves the top-gooner role to the new leaderboard leader', async () => {
       .filter(member => member.roles.cache.has(ROLE_IDS.topGooner))
       .map(member => member.id);
     assert.deepEqual(holders, ['123']);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('does not fetch all members when the current leader already holds the only top-gooner role', async () => {
+  const directory = createStateDirectory();
+  const statePath = path.join(directory, 'counts.json');
+  try {
+    writeFileSync(statePath, JSON.stringify({ 456: 2 }));
+    const guild = createGuild(['123', '456'], ['456']);
+    guild.members.fetch = async () => {
+      throw new Error('Fetching all members should not be necessary.');
+    };
+    const feature = createGoonFeature({}, { statePath });
+
+    const interaction = createInteraction('goon', '123', guild);
+    await feature.handleInteraction(interaction);
+
+    assert.match(interaction.replyPayload.content, /Goon count: \*\*1\*\*/);
+    assert.deepEqual(
+      [...guild.memberCache.values()]
+        .filter(member => member.roles.cache.has(ROLE_IDS.topGooner))
+        .map(member => member.id),
+      ['456'],
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

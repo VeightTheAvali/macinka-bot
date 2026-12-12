@@ -99,8 +99,10 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
     const role = await guild.roles.fetch(ROLE_IDS.topGooner);
     if (!role) throw new Error(`Top gooner role ${ROLE_IDS.topGooner} was not found in this server.`);
 
-    const members = await guild.members.fetch();
     const leaderId = getSortedCounts()[0]?.[0] ?? null;
+    if (leaderId && role.members?.has(leaderId) && role.members.size === 1) return;
+
+    const members = await guild.members.fetch();
     const currentHolders = [...members.values()].filter(member => member.roles.cache.has(role.id));
 
     for (const member of currentHolders) {
