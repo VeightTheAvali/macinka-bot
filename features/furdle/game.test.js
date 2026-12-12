@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  applyGuess, createGame, loadNames, scoreGuess, shareText, validateGuess,
+  applyGuess, createGame, letterStatuses, loadNames, mergeNames, normalizeName, parseNameList, renderLetters,
+  scoreGuess, shareText, validateGuess, validateName,
 } from './game.js';
 
 test('scores exact, present and absent letters', () => {
@@ -20,8 +21,8 @@ test('handles repeated letters like Wordle', () => {
 
 test('validates guess length and characters', () => {
   assert.equal(validateGuess('rexy', 'REXY'), null);
-  assert.match(validateGuess('rex', 'REXY'), /4 characters/);
-  assert.match(validateGuess('re-x', 'REXY'), /letters and digits/);
+  assert.match(validateGuess('rex', 'REXY'), /4 letters/);
+  assert.equal(validateGuess('Re-xy', 'REXY'), null);
 });
 
 test('game ends on win or after six guesses', () => {
@@ -38,4 +39,49 @@ test('game ends on win or after six guesses', () => {
 test('the bundled names file is valid', () => {
   const names = loadNames(fileURLToPath(new URL('./names.json', import.meta.url)));
   assert.ok(names.length > 0);
+});
+
+test('tracks used and unused letters with their best status', () => {
+  const game = createGame('Mango');
+  applyGuess(game, 'MONEY');
+  applyGuess(game, 'OMEGA');
+  const statuses = letterStatuses(game);
+  assert.equal(statuses.M, 'correct');
+  assert.equal(statuses.O, 'present');
+  assert.equal(statuses.E, 'absent');
+  const text = renderLetters(game);
+  assert.match(text, /Right spot: G M N\n/);
+  assert.match(text, /Wrong spot: A O\n/);
+  assert.match(text, /Not in name: E Y\n/);
+  assert.doesNotMatch(text.split('\n')[3].split(': ')[1], /[AEGMNOY]/);
+});
+
+test('names with spaces and symbols are guessed by their letters only', () => {
+  assert.equal(normalizeName('Nyx_Bikerfox'), 'NYXBIKERFOX');
+  assert.equal(normalizeName('Darren Bridges'), 'DARRENBRIDGES');
+  assert.equal(normalizeName('Blue/SIlver'), 'BLUESILVER');
+  assert.equal(normalizeName('Dráček'), 'DRACEK');
+  const game = createGame('Akira Gold');
+  applyGuess(game, 'akira gold');
+  assert.equal(game.status, 'won');
+});
+
+test('validates new names', () => {
+  assert.equal(validateName('JD'), null);
+  assert.equal(validateName('Mikey/Finn'), null);
+  assert.match(validateName('X'), /2-16/);
+  assert.match(validateName('A'.repeat(17)), /2-16/);
+  assert.match(validateName('Bad<script>'), /only letters/);
+});
+
+test('merging skips duplicates ignoring case, spaces and symbols', () => {
+  const result = mergeNames(['SkyTheDragon', 'Roxy'], ['sky the dragon', 'NEWBIE', 'newbie', 'roxy', 'X', '']);
+  assert.deepEqual(result.added, ['NEWBIE']);
+  assert.deepEqual(result.duplicates, ['sky the dragon', 'newbie', 'roxy']);
+  assert.deepEqual(result.invalid.map(({ name }) => name), ['X']);
+  assert.deepEqual(result.names, ['SkyTheDragon', 'Roxy', 'NEWBIE']);
+});
+
+test('parses names from lines or commas', () => {
+  assert.deepEqual(parseNameList('\uFEFFRexy\r\nAkira Gold\n\n  Nova , Zip\n'), ['Rexy', 'Akira Gold', 'Nova', 'Zip']);
 });

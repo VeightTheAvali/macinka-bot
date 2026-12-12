@@ -70,6 +70,7 @@ client.once(Events.ClientReady, readyClient => {
 });
 
 client.on(Events.MessageCreate, wordle.handleMessageCreate);
+client.on(Events.MessageCreate, furdle.handleMessageCreate);
 client.on(Events.MessageUpdate, wordle.handleMessageUpdate);
 client.on(Events.MessageDelete, wordle.handleMessageDelete);
 client.on(Events.MessageBulkDelete, messages => messages.forEach(wordle.handleMessageDelete));

@@ -1,23 +1,80 @@
 import { readFileSync } from 'node:fs';
 
 export const MAX_GUESSES = 6;
-const NAME_PATTERN = /^[A-Z0-9]{3,12}$/;
+export const MIN_LENGTH = 2;
+export const MAX_LENGTH = 16;
+export const MAX_RAW_LENGTH = 32;
+const RAW_PATTERN = /^[\p{L}\p{N} _\/.'-]+$/u;
 
+// The word that is actually guessed: accents removed, uppercase, and only
+// letters and digits kept. "Nyx_Bikerfox" -> "NYXBIKERFOX", "Darren Bridges" -> "DARRENBRIDGES".
 export function normalizeName(text) {
-  return String(text).trim().toUpperCase();
+  return String(text)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
 }
 
-// Reads the fursuiter list. Names may use letters and digits, 3-12 characters.
+// Returns an error message, or null when the name can be used.
+export function validateName(raw) {
+  if (typeof raw !== 'string') return 'not text';
+  const name = raw.trim();
+  if (name.length > MAX_RAW_LENGTH) return `longer than ${MAX_RAW_LENGTH} characters`;
+  if (!RAW_PATTERN.test(name)) return 'only letters, digits, spaces and _ / . \' - are allowed';
+  const length = normalizeName(name).length;
+  if (length < MIN_LENGTH || length > MAX_LENGTH) return `must have ${MIN_LENGTH}-${MAX_LENGTH} letters or digits`;
+  return null;
+}
+
+// Adds new names to the list, skipping duplicates (ignoring case, spaces and symbols,
+// so "Sky The Dragon" counts as a duplicate of "SkyTheDragon").
+export function mergeNames(existing, incoming) {
+  const seen = new Set(existing.map(normalizeName));
+  const names = [...existing];
+  const added = [];
+  const duplicates = [];
+  const invalid = [];
+  for (const raw of incoming) {
+    const name = String(raw).trim();
+    if (!name) continue;
+    const error = validateName(name);
+    if (error) {
+      invalid.push({ name, error });
+      continue;
+    }
+    const key = normalizeName(name);
+    if (seen.has(key)) {
+      duplicates.push(name);
+      continue;
+    }
+    seen.add(key);
+    names.push(name);
+    added.push(name);
+  }
+  return { names, added, duplicates, invalid };
+}
+
+// Splits pasted text or a .txt file into names: one per line, or separated by commas.
+export function parseNameList(text) {
+  return String(text)
+    .replace(/^\uFEFF/, '')
+    .split(/[\r\n,]+/)
+    .map(name => name.trim())
+    .filter(Boolean);
+}
+
+// Reads the fursuiter list and drops any duplicates.
 export function loadNames(path) {
   const names = JSON.parse(readFileSync(path, 'utf8'));
   if (!Array.isArray(names) || names.length === 0) {
     throw new Error('Furdle names file must be a non-empty array of names.');
   }
-  const invalid = names.filter(name => typeof name !== 'string' || !NAME_PATTERN.test(normalizeName(name)));
+  const invalid = names.filter(name => validateName(name) !== null);
   if (invalid.length > 0) {
-    throw new Error(`Furdle names must be 3-12 letters or digits, no spaces: ${invalid.join(', ')}`);
+    throw new Error(`Invalid Furdle names in names.json: ${invalid.join(', ')}`);
   }
-  return [...new Set(names.map(name => name.trim()))];
+  return mergeNames([], names).names;
 }
 
 export function pickName(names, random = Math.random) {
@@ -51,8 +108,7 @@ export function scoreGuess(guess, answer) {
 
 export function validateGuess(guess, answer) {
   const g = normalizeName(guess);
-  if (!/^[A-Z0-9]+$/.test(g)) return 'Guesses can only contain letters and digits.';
-  if (g.length !== answer.length) return `The name has ${answer.length} characters; your guess has ${g.length}.`;
+  if (g.length !== answer.length) return `The name has ${answer.length} letters; your guess has ${g.length}.`;
   return null;
 }
 
@@ -85,4 +141,31 @@ export function renderBoard(game) {
 export function shareText(game) {
   const tries = game.status === 'won' ? game.guesses.length : 'X';
   return [`Furdle ${tries}/${MAX_GUESSES}`, ...game.guesses.map(({ score }) => scoreToSquares(score))].join('\n');
+}
+
+const RANK = { absent: 1, present: 2, correct: 3 };
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+// Best status seen for each guessed character, like Wordle's keyboard colours.
+export function letterStatuses(game) {
+  const statuses = {};
+  for (const { word, score } of game.guesses) {
+    word.split('').forEach((char, i) => {
+      if (!statuses[char] || RANK[score[i]] > RANK[statuses[char]]) statuses[char] = score[i];
+    });
+  }
+  return statuses;
+}
+
+export function renderLetters(game) {
+  const statuses = letterStatuses(game);
+  const used = Object.keys(statuses).sort();
+  const pick = status => used.filter(char => statuses[char] === status);
+  const format = chars => (chars.length ? chars.join(' ') : '-');
+  return [
+    `🟩 Right spot: ${format(pick('correct'))}`,
+    `🟨 Wrong spot: ${format(pick('present'))}`,
+    `⬛ Not in name: ${format(pick('absent'))}`,
+    `⬜ Not tried: ${format(ALPHABET.filter(char => !statuses[char]))}`,
+  ].join('\n');
 }

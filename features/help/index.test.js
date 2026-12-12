@@ -40,7 +40,7 @@ test('registers and replies to the help command', async () => {
   assert.equal(replyPayload.embeds[0].data.title, 'Bot commands');
   assert.deepEqual(
     replyPayload.embeds[0].data.fields.map(field => field.name),
-    ['/help', '/mystats', '/devstats', '/goon use', '/goon reset|decrease|increase|set', '/leaderboard', '/furdle start|guess|giveup'],
+    ['/help', '/mystats', '/devstats', '/goon use', '/goon reset|decrease|increase|set', '/leaderboard', '/furdle start|guess|giveup', '/furdle add'],
   );
 });
 
