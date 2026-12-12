@@ -8,3 +8,4 @@ node_modules/
 start.bat
 .goon-counter.json
 .twitter-posts-state.json
+.github-updates-state.json

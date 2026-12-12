@@ -2,6 +2,7 @@ import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
 import { createConvertFeature } from './features/convert/index.js';
 import { createFurdleFeature } from './features/furdle/index.js';
+import { createGithubUpdatesFeature } from './features/github-updates/index.js';
 import { createGoonFeature } from './features/goon/index.js';
 import { createHelpFeature } from './features/help/index.js';
 import { createTwitterFeature } from './features/twitter/index.js';
@@ -31,6 +32,7 @@ const twitter = createTwitterFeature(client);
 const wordle = createWordleFeature(client);
 const furdle = createFurdleFeature(client);
 const convert = createConvertFeature(client);
+const githubUpdates = createGithubUpdatesFeature(client);
 const server = createHealthServer();
 
 async function sendMemoryUsage() {
@@ -60,6 +62,7 @@ client.once(Events.ClientReady, readyClient => {
       console.error('Failed to initialize convert command:', error);
     });
     twitter.initialize();
+    githubUpdates.initialize();
     await weather.restore();
     await weather.refresh();
     await runDailyPosts();

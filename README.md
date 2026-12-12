@@ -12,6 +12,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 - **Furdle:** Wordle with fursuiter names. `/furdle start` picks a random name from `features/furdle/names.json`, `/furdle guess` checks a guess (6 tries, same length as the name), and `/furdle giveup` reveals it. The board is private to each player; the finished result grid is posted publicly without the name. Anyone can add names with `/furdle add names:Rexy, Nova`, or run `/furdle add` with no names and reply to the bot's message with a `.txt` file (one name per line). Duplicates are skipped, ignoring case, spaces and symbols. Names can also be edited directly in the JSON array. Names may contain spaces and `_ / . ' -`, which are ignored when guessing (`Nyx_Bikerfox` is guessed as `NYXBIKERFOX`); each needs 2-16 letters or digits. New names apply to the next game without a restart.
 - **X posts:** Polls FxEmbed's no-key profile timeline API for accounts in `features/twitter/accounts.json` and posts new links with `fixupx.com` previews. This third-party service may be rate-limited or unavailable.
 - **File converter:** `/convert file` converts an attachment to another format: video (mp4, webm, mov, mkv, avi), audio (mp3, wav, ogg, flac, m4a, opus; audio can also be pulled out of a video), images (png, jpg, webp, bmp, tiff, ico) and GIF (from a video's first 15 seconds, or from an image). Converting a video or GIF to an image uses its first frame; GIFs can also become videos or animated WebP. `/convert gif` turns up to 10 images into an animated GIF, with optional `seconds` per image and maximum `size`. Files up to 50 MB are accepted; the result must fit the server's upload limit (10 MB without boosts). Conversions run one at a time using ffmpeg from the `ffmpeg-static` package (installed by `npm install`); set `FFMPEG_PATH` in `.env` to use another ffmpeg.
+- **GitHub updates:** Checks the GitHub repo about once a minute and posts every push to the bot-updates channel, showing who pushed, the branch, and each commit (with its author when someone else wrote it). Needs `GITHUB_TOKEN` in `.env`. On first run it only records the latest activity, so old pushes are not reposted.
 - **Memory reporting:** Prints bot process memory at startup and once per minute; it posts the same report at startup and every five minutes.
 - **Health endpoint:** Serves a health response at `/` on port `3000` by default.
 
@@ -34,6 +35,8 @@ Optional environment variables:
 | `WEATHER_POST_TIME` | `08:00` | Daily post time in 24-hour `HH:MM` format |
 | `WEATHER_TIMEZONE` | `Europe/Prague` | Timezone used for daily schedules and Wordle dates |
 | `PORT` | `3000` | Port for the health endpoint |
+| `GITHUB_TOKEN` | - | GitHub token that can read the repo; enables the GitHub updates feature |
+| `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repo whose pushes are posted |
 
 ## Discord configuration
 
@@ -47,6 +50,7 @@ Optional environment variables:
 | `wordleOutput` | Pinned Wordle stats board |
 | `twitterOutput` | New X posts converted to `fixupx.com` links |
 | `memoryUsage` | Periodic memory reports |
+| `botUpdates` | Pushed commits from GitHub (empty = channel named like `bot-updates`) |
 
 Enable the **Message Content Intent** so the bot can read Wordle result messages, and the **Server Members Intent** so it can keep the top-gooner role exclusive. The role ID is configured as `ROLE_IDS.topGooner` in `lib/config.js`. Grant the bot **Manage Roles**, and keep its highest role above the top-gooner role in the server hierarchy. Also grant the bot:
 
