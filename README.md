@@ -1,6 +1,6 @@
 # Discord bot
 
-A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wordle statistics, message translation, and process memory reporting. Its channel IDs and role name are configured in `lib/config.js`; update them to match the Discord server where the bot will run. The project currently uses one shared set of channel IDs, rather than separate per-server settings.
+A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wordle statistics, and process memory reporting. Its channel IDs and role name are configured in `lib/config.js`; update them to match the Discord server where the bot will run. The project currently uses one shared set of channel IDs, rather than separate per-server settings.
 
 ## Features
 
@@ -9,14 +9,13 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 - **Wordle stats:** Reads daily result summaries, maintains a pinned statistics board, and provides `/mystats` and `/devstats`.
 - **Goon counter:** `/goon use` increments your persistent personal count and records a UTC timestamp for each use. Members with **Manage Messages** can use `/goon reset`, `/goon decrease`, `/goon increase`, and `/goon set` to change another member's count; these adjustments do not add usage timestamps. `/leaderboard` displays the top ten counts, and the current #1 receives the configured top-gooner role.
 - **X posts:** Polls FxEmbed's no-key profile timeline API for accounts in `features/twitter/accounts.json` and posts new links with `fixupx.com` previews. This third-party service may be rate-limited or unavailable.
-- **Message translation:** Mirrors new messages from the Wordle source channel to a translation channel. LibreTranslate detects the source language; Czech and Slovak text is translated to English and labeled with its source language, while English and other detected languages are forwarded unchanged. Exaggerated repeated letters are normalized before detection, and the bot tries one-letter deletions on stretched words that are misdetected. Emphasis is retained in the English result. A separate message in the memory/admin channel reports processing time and approximate RSS change for each forwarded message.
-- **Memory reporting:** Prints bot and local LibreTranslate process memory, plus their combined total, at startup and once per minute; it posts the same report at startup and every five minutes. Remote LibreTranslate instances are reported as not detected.
+- **Memory reporting:** Prints bot process memory at startup and once per minute; it posts the same report at startup and every five minutes.
 - **Health endpoint:** Serves a health response at `/` on port `3000` by default.
 
 ## Setup
 
 1. Install Node.js 18 or newer.
-2. Set `DISCORD_TOKEN` in a local `.env` file. Configure LibreTranslate in `.env` if needed.
+2. Set `DISCORD_TOKEN` in a local `.env` file.
 3. Set the channel IDs and developer role name in `lib/config.js` for your deployment.
 4. Invite the bot to the server with the permissions and intent described below.
 5. Run `npm install`, then `npm start`.
@@ -32,8 +31,6 @@ Optional environment variables:
 | `WEATHER_POST_TIME` | `08:00` | Daily post time in 24-hour `HH:MM` format |
 | `WEATHER_TIMEZONE` | `Europe/Prague` | Timezone used for daily schedules and Wordle dates |
 | `PORT` | `3000` | Port for the health endpoint |
-| `LIBRETRANSLATE_URL` | `http://127.0.0.1:5000` | LibreTranslate instance base URL |
-| `LIBRETRANSLATE_API_KEY` | *(empty)* | API key if required by the configured LibreTranslate instance |
 
 ## Discord configuration
 
@@ -45,14 +42,12 @@ Optional environment variables:
 | `cityOfDay` | Daily city spotlight |
 | `wordleSource` | Wordle result messages |
 | `wordleOutput` | Pinned Wordle stats board |
-| `translationOutput` | Translated and mirrored messages from `wordleSource` |
 | `twitterOutput` | New X posts converted to `fixupx.com` links |
 | `memoryUsage` | Periodic memory reports |
 
 Enable the **Message Content Intent** so the bot can read Wordle result messages, and the **Server Members Intent** so it can keep the top-gooner role exclusive. The role ID is configured as `ROLE_IDS.topGooner` in `lib/config.js`. Grant the bot **Manage Roles**, and keep its highest role above the top-gooner role in the server hierarchy. Also grant the bot:
 
 - **Source channel:** View Channel and Read Message History.
-- **Translation channel:** View Channel and Send Messages.
 - **X posts channel:** View Channel and Send Messages.
 - **Weather channel:** View Channel, Read Message History, Send Messages, and Embed Links.
 - **City of the Day channel:** View Channel, Send Messages, and Embed Links.
@@ -68,5 +63,5 @@ Anyone can use `/mystats` to view their own stats and guess chart in a private r
 ## Project layout
 
 - `app.js`: Discord client, event wiring, and login.
-- `features/`: feature implementations (`weather`, `city-of-day`, `wordle`, `translation`, `twitter`, and `goon`).
+- `features/`: feature implementations (`weather`, `city-of-day`, `wordle`, `twitter`, and `goon`).
 - `lib/`: shared configuration, time, persistence, channel, health-server, and memory-logging helpers.
