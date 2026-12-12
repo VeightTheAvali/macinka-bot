@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { MessageFlags } from 'discord.js';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -31,16 +32,29 @@ function createGuild(memberIds = [], roleHolderIds = []) {
   };
 }
 
-function createInteraction(commandName, userId = '123', guild = null) {
+function createInteraction(
+  commandName,
+  userId = '123',
+  guild = null,
+  { subcommand = 'use', targetId = userId, amount = 1, canModerate = true } = {},
+) {
   let reply;
   let deferred = false;
+  let deferredOptions;
   return {
     commandName,
     user: { id: userId },
     guild,
+    memberPermissions: { has: () => canModerate },
+    options: {
+      getSubcommand: () => subcommand,
+      getUser: () => ({ id: targetId }),
+      getInteger: () => amount,
+    },
     isChatInputCommand: () => true,
-    deferReply: async () => {
+    deferReply: async options => {
       deferred = true;
+      deferredOptions = options;
     },
     editReply: async payload => {
       reply = payload;
@@ -50,6 +64,9 @@ function createInteraction(commandName, userId = '123', guild = null) {
     },
     get deferred() {
       return deferred;
+    },
+    get deferredOptions() {
+      return deferredOptions;
     },
   };
 }
@@ -77,6 +94,93 @@ test('increments and persists each user count independently', async () => {
     const afterRestart = createInteraction('goon', '123', guild);
     await restored.handleInteraction(afterRestart);
     assert.match(afterRestart.replyPayload.content, /3/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('records a UTC timestamp for each user count increment', async () => {
+  const directory = createStateDirectory();
+  const statePath = path.join(directory, 'counts.json');
+  try {
+    const guild = createGuild(['123', '456']);
+    const feature = createGoonFeature({}, { statePath });
+    await feature.handleInteraction(createInteraction('goon', '123', guild));
+    await feature.handleInteraction(createInteraction('goon', '456', guild));
+    await feature.handleInteraction(createInteraction('goon', '123', guild));
+
+    const saved = JSON.parse(readFileSync(statePath, 'utf8'));
+    assert.deepEqual(saved.counts, { 123: 2, 456: 1 });
+    assert.equal(saved.history['123'].length, 2);
+    assert.equal(saved.history['456'].length, 1);
+    for (const timestamps of Object.values(saved.history)) {
+      for (const timestamp of timestamps) {
+        assert.equal(new Date(timestamp).toISOString(), timestamp);
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('moderators can reset, decrease, increase, and set counts without changing usage history', async () => {
+  const directory = createStateDirectory();
+  const statePath = path.join(directory, 'counts.json');
+  const history = {
+    123: ['2026-01-01T00:00:00.000Z'],
+    456: ['2026-01-02T00:00:00.000Z'],
+    789: ['2026-01-03T00:00:00.000Z'],
+  };
+  try {
+    writeFileSync(statePath, JSON.stringify({
+      counts: { 123: 5, 456: 4, 789: 1 },
+      history,
+    }));
+    const guild = createGuild(['123', '456', '789']);
+    const feature = createGoonFeature({}, { statePath });
+
+    await feature.handleInteraction(createInteraction('goon', '999', guild, {
+      subcommand: 'increase', targetId: '123', amount: 2,
+    }));
+    await feature.handleInteraction(createInteraction('goon', '999', guild, {
+      subcommand: 'decrease', targetId: '456', amount: 1,
+    }));
+    await feature.handleInteraction(createInteraction('goon', '999', guild, {
+      subcommand: 'set', targetId: '789', amount: 6,
+    }));
+    await feature.handleInteraction(createInteraction('goon', '999', guild, {
+      subcommand: 'reset', targetId: '123',
+    }));
+
+    const saved = JSON.parse(readFileSync(statePath, 'utf8'));
+    assert.deepEqual(saved.counts, { 456: 3, 789: 6 });
+    assert.deepEqual(saved.history, history);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('restricts count changes to moderators and prevents decreasing below zero', async () => {
+  const directory = createStateDirectory();
+  const statePath = path.join(directory, 'counts.json');
+  try {
+    writeFileSync(statePath, JSON.stringify({ counts: { 123: 1 }, history: {} }));
+    const guild = createGuild(['123']);
+    const feature = createGoonFeature({}, { statePath });
+
+    const denied = createInteraction('goon', '999', guild, {
+      subcommand: 'increase', targetId: '123', amount: 1, canModerate: false,
+    });
+    await feature.handleInteraction(denied);
+    assert.equal(denied.deferredOptions.flags, MessageFlags.Ephemeral);
+    assert.match(denied.replyPayload.content, /Manage Messages/);
+
+    const underflow = createInteraction('goon', '999', guild, {
+      subcommand: 'decrease', targetId: '123', amount: 2,
+    });
+    await feature.handleInteraction(underflow);
+    assert.match(underflow.replyPayload.content, /below zero/);
+    assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')).counts, { 123: 1 });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -131,6 +235,10 @@ test('moves the top-gooner role to the new leaderboard leader', async () => {
     const feature = createGoonFeature({}, { statePath });
 
     await feature.handleInteraction(createInteraction('goon', '123', guild));
+
+    const saved = JSON.parse(readFileSync(statePath, 'utf8'));
+    assert.equal(saved.counts['123'], 2);
+    assert.equal(saved.history['123'].length, 1);
 
     const holders = [...guild.memberCache.values()]
       .filter(member => member.roles.cache.has(ROLE_IDS.topGooner))

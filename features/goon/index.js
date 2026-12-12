@@ -1,4 +1,4 @@
-import { SlashCommandBuilder } from 'discord.js';
+import { MessageFlags, PermissionsBitField, SlashCommandBuilder } from 'discord.js';
 import { fileURLToPath } from 'node:url';
 import { CHANNELS, ROLE_IDS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
@@ -8,32 +8,85 @@ const GOON_STATE_PATH = fileURLToPath(new URL('../../.goon-counter.json', import
 
 export const goonCommand = new SlashCommandBuilder()
   .setName('goon')
-  .setDescription('Add one to your goon count');
+  .setDescription('Track and manage goon counts')
+  .addSubcommand(subcommand => subcommand
+    .setName('use')
+    .setDescription('Add one to your goon count'))
+  .addSubcommand(subcommand => subcommand
+    .setName('reset')
+    .setDescription("Reset a member's goon count")
+    .addUserOption(option => option.setName('user').setDescription('Member whose count to reset').setRequired(true)))
+  .addSubcommand(subcommand => subcommand
+    .setName('decrease')
+    .setDescription("Decrease a member's goon count")
+    .addUserOption(option => option.setName('user').setDescription('Member whose count to decrease').setRequired(true))
+    .addIntegerOption(option => option.setName('amount').setDescription('Amount to subtract').setMinValue(1).setRequired(true)))
+  .addSubcommand(subcommand => subcommand
+    .setName('increase')
+    .setDescription("Increase a member's goon count")
+    .addUserOption(option => option.setName('user').setDescription('Member whose count to increase').setRequired(true))
+    .addIntegerOption(option => option.setName('amount').setDescription('Amount to add').setMinValue(1).setRequired(true)))
+  .addSubcommand(subcommand => subcommand
+    .setName('set')
+    .setDescription("Set a member's goon count")
+    .addUserOption(option => option.setName('user').setDescription('Member whose count to set').setRequired(true))
+    .addIntegerOption(option => option.setName('amount').setDescription('New goon count').setMinValue(0).setRequired(true)));
 
 export const leaderboardCommand = new SlashCommandBuilder()
   .setName('leaderboard')
   .setDescription('Show the goon leaderboard');
 
-function loadCounts(path) {
+function isValidCounts(counts) {
+  return typeof counts === 'object'
+    && counts !== null
+    && !Array.isArray(counts)
+    && Object.entries(counts).every(([userId, count]) => (
+      /^\d+$/.test(userId)
+      && Number.isSafeInteger(count)
+      && count >= 0
+    ));
+}
+
+function isValidHistory(history) {
+  return typeof history === 'object'
+    && history !== null
+    && !Array.isArray(history)
+    && Object.entries(history).every(([userId, timestamps]) => (
+      /^\d+$/.test(userId)
+      && Array.isArray(timestamps)
+      && timestamps.every(timestamp => (
+        typeof timestamp === 'string'
+        && Number.isFinite(Date.parse(timestamp))
+      ))
+    ));
+}
+
+function loadState(path) {
   const saved = readJsonState(path);
-  if (saved === null) return {};
-  if (
-    typeof saved !== 'object'
-    || Array.isArray(saved)
-    || Object.entries(saved).some(([userId, count]) => (
-      !/^\d+$/.test(userId)
-      || !Number.isSafeInteger(count)
-      || count < 0
-    ))
-  ) {
+  if (saved === null) return { counts: {}, history: {} };
+
+  if (Object.hasOwn(saved, 'counts') || Object.hasOwn(saved, 'history')) {
+    if (!isValidCounts(saved.counts) || !isValidHistory(saved.history)) {
+      throw new Error('Saved goon counter data must contain valid counts and timestamp history.');
+    }
+    return { counts: saved.counts, history: saved.history };
+  }
+
+  if (!isValidCounts(saved)) {
     throw new Error('Saved goon counter data must map Discord user IDs to non-negative integer counts.');
   }
-  return saved;
+  return { counts: saved, history: {} };
 }
 
 export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) {
-  const counts = loadCounts(statePath);
+  let { counts, history } = loadState(statePath);
   let roleSyncQueue = Promise.resolve();
+
+  function saveState(updatedCounts, updatedHistory = history) {
+    writeJsonState(statePath, { counts: updatedCounts, history: updatedHistory });
+    counts = updatedCounts;
+    history = updatedHistory;
+  }
 
   function getSortedCounts() {
     return Object.entries(counts)
@@ -80,8 +133,11 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
   async function incrementGoonCount(interaction) {
     const userId = interaction.user.id;
     const count = (counts[userId] || 0) + 1;
-    writeJsonState(statePath, { ...counts, [userId]: count });
-    counts[userId] = count;
+    const updatedHistory = {
+      ...history,
+      [userId]: [...(history[userId] || []), new Date().toISOString()],
+    };
+    saveState({ ...counts, [userId]: count }, updatedHistory);
     try {
       await queueTopGoonerRoleSync(interaction.guild);
     } catch (error) {
@@ -98,6 +154,69 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
     });
   }
 
+  async function changeGoonCount(interaction) {
+    if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages)) {
+      await interaction.editReply({
+        content: "You need the Manage Messages permission to change another member's goon count.",
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
+
+    const subcommand = interaction.options.getSubcommand();
+    const targetId = interaction.options.getUser('user').id;
+    const currentCount = counts[targetId] || 0;
+    const amount = subcommand === 'reset' ? 0 : interaction.options.getInteger('amount');
+    let updatedCount;
+
+    if (subcommand === 'reset' || subcommand === 'set') {
+      updatedCount = amount;
+    } else if (subcommand === 'increase') {
+      updatedCount = currentCount + amount;
+    } else {
+      if (amount > currentCount) {
+        await interaction.editReply({
+          content: `Cannot decrease <@${targetId}>'s count below zero (current count: **${currentCount}**).`,
+          allowedMentions: { parse: [] },
+        });
+        return;
+      }
+      updatedCount = currentCount - amount;
+    }
+
+    if (!Number.isSafeInteger(updatedCount)) {
+      await interaction.editReply({
+        content: 'That change would exceed the supported count range.',
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
+
+    const updatedCounts = { ...counts };
+    if (updatedCount === 0) {
+      delete updatedCounts[targetId];
+    } else {
+      updatedCounts[targetId] = updatedCount;
+    }
+    saveState(updatedCounts);
+
+    try {
+      await queueTopGoonerRoleSync(interaction.guild);
+    } catch (error) {
+      console.error('Failed to synchronize the top gooner role:', error);
+      await interaction.editReply({
+        content: `The count for <@${targetId}> is now **${updatedCount}**, but the top-gooner role could not be updated. Please notify an admin.`,
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
+
+    const result = subcommand === 'reset'
+      ? `Reset <@${targetId}>'s goon count to **0**.`
+      : `Updated <@${targetId}>'s goon count to **${updatedCount}**.`;
+    await interaction.editReply({ content: result, allowedMentions: { parse: [] } });
+  }
+
   async function showLeaderboard(interaction) {
     const leaders = getSortedCounts().slice(0, 10);
     const content = leaders.length
@@ -111,15 +230,24 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
 
   async function handleInteraction(interaction) {
     if (!interaction.isChatInputCommand()) return;
+    const isGoonCommand = interaction.commandName === goonCommand.name;
+    const subcommand = isGoonCommand ? interaction.options.getSubcommand() : null;
+    const goonHandlers = {
+      use: incrementGoonCount,
+      reset: changeGoonCount,
+      decrease: changeGoonCount,
+      increase: changeGoonCount,
+      set: changeGoonCount,
+    };
     const handlers = {
-      [goonCommand.name]: incrementGoonCount,
       [leaderboardCommand.name]: showLeaderboard,
     };
-    const handler = handlers[interaction.commandName];
+    const handler = isGoonCommand ? goonHandlers[subcommand] : handlers[interaction.commandName];
     if (!handler) return;
 
-    console.log(`Received /${interaction.commandName}.`);
-    await interaction.deferReply();
+    console.log(`Received /${interaction.commandName}${subcommand ? ` ${subcommand}` : ''}.`);
+    const isManagementCommand = isGoonCommand && subcommand !== 'use';
+    await interaction.deferReply(isManagementCommand ? { flags: MessageFlags.Ephemeral } : undefined);
     try {
       await handler(interaction);
     } catch (error) {
