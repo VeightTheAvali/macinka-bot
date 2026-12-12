@@ -10,3 +10,7 @@ start.bat
 .twitter-posts-state.json
 .github-updates-state.json
 .furdle-daily.json
+.bot-status-state.json
+.bot-shutdown-request
+.bot-process-id
+stop.bat

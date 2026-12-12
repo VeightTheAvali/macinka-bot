@@ -14,6 +14,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 - **File converter:** `/convert file` converts an attachment to another format: video (mp4, webm, mov, mkv, avi), audio (mp3, wav, ogg, flac, m4a, opus; audio can also be pulled out of a video), images (png, jpg, webp, bmp, tiff, ico) and GIF (from a video's first 15 seconds, or from an image). Converting a video or GIF to an image uses its first frame; GIFs can also become videos or animated WebP. `/convert gif` turns up to 10 images into an animated GIF, with optional `seconds` per image and maximum `size`. Files up to 50 MB are accepted; the result must fit the server's upload limit (10 MB without boosts). Conversions run one at a time using ffmpeg from the `ffmpeg-static` package (installed by `npm install`); set `FFMPEG_PATH` in `.env` to use another ffmpeg.
 - **GitHub updates:** Checks the GitHub repo about once a minute and posts every push to the bot-updates channel, showing who pushed, the branch, and each commit (with its author when someone else wrote it). Needs `GITHUB_TOKEN` in `.env`. On first run it only records the latest activity, so old pushes are not reposted.
 - **Memory reporting:** Prints bot process memory at startup and once per minute; it posts the same report at startup and every five minutes.
+- **Bot status:** Keeps a pinned status message in the configured status channel. It updates when the bot starts and when it shuts down using `stop.bat`; on the next startup it reports the duration of a graceful or unexpected outage.
 - **Health endpoint:** Serves a health response at `/` on port `3000` by default.
 
 ## Setup
@@ -23,6 +24,8 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 3. Set the channel IDs and developer role name in `lib/config.js` for your deployment.
 4. Invite the bot to the server with the permissions and intent described below.
 5. Run `npm install`, then `npm start`.
+
+Run `stop.bat` from the project folder to post the offline status and shut down the running bot cleanly. If the bot crashes or the machine loses power, the pinned message cannot be updated while the bot is offline; the next startup reports an estimated outage based on the last heartbeat.
 
 Add X usernames without `@` to `features/twitter/accounts.json`, for example `["NASA", "xdevelopers"]`. On first run the bot records the latest post for each account without backfilling older posts; later posts are checked every three minutes. This no-key FxEmbed API is operated by a third party and may stop working or change its limits.
 
@@ -50,6 +53,7 @@ Optional environment variables:
 | `wordleOutput` | Pinned Wordle stats board |
 | `twitterOutput` | New X posts converted to `fixupx.com` links |
 | `memoryUsage` | Periodic memory reports |
+| `botStatus` | Pinned online/offline status and outage reports |
 | `botUpdates` | Pushed commits from GitHub (empty = channel named like `bot-updates`) |
 
 Enable the **Message Content Intent** so the bot can read Wordle result messages, and the **Server Members Intent** so it can keep the top-gooner role exclusive. The role ID is configured as `ROLE_IDS.topGooner` in `lib/config.js`. Grant the bot **Manage Roles**, and keep its highest role above the top-gooner role in the server hierarchy. Also grant the bot:
@@ -59,6 +63,7 @@ Enable the **Message Content Intent** so the bot can read Wordle result messages
 - **Weather channel:** View Channel, Read Message History, Send Messages, and Embed Links.
 - **City of the Day channel:** View Channel, Send Messages, and Embed Links.
 - **Memory channel:** View Channel and Send Messages.
+- **Bot status channel:** View Channel, Read Message History, Send Messages, and Manage Messages (to pin the status message).
 - **Wordle stats channel:** View Channel, Read Message History, Send Messages, Embed Links, and Manage Messages (to edit and pin the board).
 
 ## Data and persistence

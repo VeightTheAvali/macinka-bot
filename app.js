@@ -1,3 +1,4 @@
+import { unlinkSync, writeFileSync } from 'node:fs';
 import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
 import { createConvertFeature } from './features/convert/index.js';
@@ -8,10 +9,22 @@ import { createHelpFeature } from './features/help/index.js';
 import { createTwitterFeature } from './features/twitter/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
+import { createBotStatusFeature } from './features/bot-status/index.js';
 import { CHANNELS, PORT } from './lib/config.js';
 import { createHealthServer } from './lib/health-server.js';
 import { getTextChannel } from './lib/discord-channels.js';
 import { getMemoryUsageMessage, logMemoryUsage } from './lib/memory-log.js';
+
+const BOT_PROCESS_ID_PATH = '.bot-process-id';
+const SHUTDOWN_REQUEST_PATH = '.bot-shutdown-request';
+
+function unlinkIfPresent(path) {
+  try {
+    unlinkSync(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
 
 const client = new Client({
   intents: [
@@ -33,7 +46,10 @@ const wordle = createWordleFeature(client);
 const furdle = createFurdleFeature(client);
 const convert = createConvertFeature(client);
 const githubUpdates = createGithubUpdatesFeature(client);
+const botStatus = createBotStatusFeature(client);
 const server = createHealthServer();
+let shutdownMonitor;
+let shutdownPromise;
 
 async function sendMemoryUsage() {
   const channel = await getTextChannel(client, CHANNELS.memoryUsage, 'Memory usage');
@@ -48,6 +64,9 @@ async function runDailyPosts() {
 client.once(Events.ClientReady, readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   void (async () => {
+    await botStatus.initialize().catch(error => {
+      console.error('Failed to initialize bot status message:', error);
+    });
     void wordle.initialize();
     void goon.initialize().catch(error => {
       console.error('Failed to initialize goon feature:', error);
@@ -101,10 +120,20 @@ async function start() {
     throw new Error('DISCORD_TOKEN is required to connect the bot to Discord.');
   }
 
+  unlinkIfPresent(SHUTDOWN_REQUEST_PATH);
+  writeFileSync(BOT_PROCESS_ID_PATH, `${process.pid}\n`);
   await client.login(process.env.DISCORD_TOKEN);
+  shutdownMonitor = setInterval(() => {
+    if (botStatus.shutdownRequested()) void stopBot();
+  }, 1_000);
+  shutdownMonitor.unref();
   void logMemoryUsage().catch(error => {
     console.error('Failed to log memory usage:', error);
   });
+  const botStatusHeartbeat = setInterval(() => {
+    botStatus.heartbeat();
+  }, 60_000);
+  botStatusHeartbeat.unref();
   const memoryLogInterval = setInterval(() => {
     void logMemoryUsage().catch(error => {
       console.error('Failed to log memory usage:', error);
@@ -125,13 +154,43 @@ async function start() {
   });
 }
 
+async function stopBot() {
+  if (shutdownPromise) return shutdownPromise;
+
+  shutdownPromise = (async () => {
+    if (shutdownMonitor) clearInterval(shutdownMonitor);
+    try {
+      await botStatus.stop();
+    } catch (error) {
+      console.error('Failed to update bot status before shutdown:', error);
+      process.exitCode = 1;
+    }
+
+    client.destroy();
+    if (server.listening) {
+      await new Promise(resolve => server.close(resolve));
+    }
+    unlinkIfPresent(BOT_PROCESS_ID_PATH);
+  })();
+
+  return shutdownPromise;
+}
+
+process.once('SIGINT', () => {
+  void stopBot();
+});
+process.once('SIGTERM', () => {
+  void stopBot();
+});
+
 start().catch(error => {
   console.error('Failed to start Discord bot:', error);
+  unlinkIfPresent(BOT_PROCESS_ID_PATH);
   process.exitCode = 1;
 });
 
 server.on('error', error => {
   console.error('HTTP server error:', error);
-  client.destroy();
   process.exitCode = 1;
+  void stopBot();
 });
