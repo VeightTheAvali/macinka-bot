@@ -25,6 +25,7 @@ export function createHelpFeature(client) {
         { name: '/goon use', value: 'Add one to your goon count.' },
         { name: '/goon reset|decrease|increase|set', value: 'Manage another member\'s count. Requires Manage Messages.' },
         { name: '/leaderboard', value: 'Show the top ten goon counts.' },
+        { name: '/furdle start|guess|giveup', value: 'Play Wordle with fursuiter names.' },
       );
 
     void interaction.reply({

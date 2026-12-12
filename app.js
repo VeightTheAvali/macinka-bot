@@ -1,5 +1,6 @@
 import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
+import { createFurdleFeature } from './features/furdle/index.js';
 import { createGoonFeature } from './features/goon/index.js';
 import { createHelpFeature } from './features/help/index.js';
 import { createTwitterFeature } from './features/twitter/index.js';
@@ -27,6 +28,7 @@ const goon = createGoonFeature(client);
 const help = createHelpFeature(client);
 const twitter = createTwitterFeature(client);
 const wordle = createWordleFeature(client);
+const furdle = createFurdleFeature(client);
 const server = createHealthServer();
 
 async function sendMemoryUsage() {
@@ -48,6 +50,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void help.initialize().catch(error => {
       console.error('Failed to initialize help command:', error);
+    });
+    void furdle.initialize().catch(error => {
+      console.error('Failed to initialize furdle command:', error);
     });
     twitter.initialize();
     await weather.restore();
@@ -75,6 +80,7 @@ client.on(Events.InteractionCreate, interaction => {
   });
 });
 client.on(Events.InteractionCreate, help.handleInteraction);
+client.on(Events.InteractionCreate, furdle.handleInteraction);
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);
