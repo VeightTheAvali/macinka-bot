@@ -8,6 +8,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 - **City of the Day:** Selects a populated place from a GeoNames-backed dataset and posts a Wikipedia summary with source attribution.
 - **Wordle stats:** Reads daily result summaries, maintains a pinned statistics board, and provides `/mystats` and `/devstats`.
 - **Goon counter:** `/goon use` increments your persistent personal count and records a UTC timestamp for each use. Members with **Manage Messages** can use `/goon reset`, `/goon decrease`, `/goon increase`, and `/goon set` to change another member's count; these adjustments do not add usage timestamps. `/leaderboard` displays the top ten counts, and the current #1 receives the configured top-gooner role.
+- **Help:** `/help` shows the available bot commands in a private reply.
 - **X posts:** Polls FxEmbed's no-key profile timeline API for accounts in `features/twitter/accounts.json` and posts new links with `fixupx.com` previews. This third-party service may be rate-limited or unavailable.
 - **Memory reporting:** Prints bot process memory at startup and once per minute; it posts the same report at startup and every five minutes.
 - **Health endpoint:** Serves a health response at `/` on port `3000` by default.
@@ -63,5 +64,5 @@ Anyone can use `/mystats` to view their own stats and guess chart in a private r
 ## Project layout
 
 - `app.js`: Discord client, event wiring, and login.
-- `features/`: feature implementations (`weather`, `city-of-day`, `wordle`, `twitter`, and `goon`).
+- `features/`: feature implementations (`weather`, `city-of-day`, `wordle`, `twitter`, `goon`, and `help`).
 - `lib/`: shared configuration, time, persistence, channel, health-server, and memory-logging helpers.

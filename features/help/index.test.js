@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHelpFeature, helpCommand } from './index.js';
+
+test('registers and replies to the help command', async () => {
+  let createdCommand;
+  const guild = {
+    commands: {
+      create: async command => {
+        createdCommand = command;
+      },
+    },
+  };
+  const client = {
+    channels: {
+      fetch: async () => ({
+        isTextBased: () => true,
+        send: async () => {},
+        guild,
+      }),
+    },
+  };
+  const feature = createHelpFeature(client);
+  await feature.initialize();
+
+  assert.equal(createdCommand.name, 'help');
+
+  let replyPayload;
+  const interaction = {
+    isChatInputCommand: () => true,
+    commandName: helpCommand.name,
+    reply: async payload => {
+      replyPayload = payload;
+    },
+  };
+  feature.handleInteraction(interaction);
+  await Promise.resolve();
+
+  assert.equal(replyPayload.flags, 64);
+  assert.equal(replyPayload.embeds[0].data.title, 'Bot commands');
+  assert.deepEqual(
+    replyPayload.embeds[0].data.fields.map(field => field.name),
+    ['/help', '/mystats', '/devstats', '/goon use', '/goon reset|decrease|increase|set', '/leaderboard'],
+  );
+});
+
+test('ignores unrelated interactions', () => {
+  const feature = createHelpFeature({});
+  let replied = false;
+  feature.handleInteraction({
+    isChatInputCommand: () => false,
+    reply: async () => {
+      replied = true;
+    },
+  });
+  assert.equal(replied, false);
+});

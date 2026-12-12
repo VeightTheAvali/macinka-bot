@@ -1,0 +1,39 @@
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { CHANNELS } from '../../lib/config.js';
+import { getTextChannel } from '../../lib/discord-channels.js';
+
+export const helpCommand = new SlashCommandBuilder()
+  .setName('help')
+  .setDescription('Show available bot commands');
+
+export function createHelpFeature(client) {
+  async function registerCommands() {
+    const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Help command registration');
+    await channel.guild.commands.create(helpCommand.toJSON());
+  }
+
+  function handleInteraction(interaction) {
+    if (!interaction.isChatInputCommand() || interaction.commandName !== helpCommand.name) return;
+    console.log('Received /help.');
+
+    const embed = new EmbedBuilder()
+      .setTitle('Bot commands')
+      .addFields(
+        { name: '/help', value: 'Show this command list.' },
+        { name: '/mystats', value: 'Show your personal Wordle stats.' },
+        { name: '/devstats', value: 'Developers only: show saved Wordle stats and the cache file.' },
+        { name: '/goon use', value: 'Add one to your goon count.' },
+        { name: '/goon reset|decrease|increase|set', value: 'Manage another member\'s count. Requires Manage Messages.' },
+        { name: '/leaderboard', value: 'Show the top ten goon counts.' },
+      );
+
+    void interaction.reply({
+      embeds: [embed],
+      flags: MessageFlags.Ephemeral,
+    }).catch(error => {
+      console.error('Failed to reply to /help:', error);
+    });
+  }
+
+  return { initialize: registerCommands, handleInteraction };
+}

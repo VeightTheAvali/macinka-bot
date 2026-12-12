@@ -1,6 +1,7 @@
 import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
 import { createGoonFeature } from './features/goon/index.js';
+import { createHelpFeature } from './features/help/index.js';
 import { createTwitterFeature } from './features/twitter/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
@@ -23,6 +24,7 @@ const client = new Client({
 const weather = createWeatherFeature(client);
 const cityOfDay = createCityOfDayFeature(client);
 const goon = createGoonFeature(client);
+const help = createHelpFeature(client);
 const twitter = createTwitterFeature(client);
 const wordle = createWordleFeature(client);
 const server = createHealthServer();
@@ -43,6 +45,9 @@ client.once(Events.ClientReady, readyClient => {
     void wordle.initialize();
     void goon.initialize().catch(error => {
       console.error('Failed to initialize goon feature:', error);
+    });
+    void help.initialize().catch(error => {
+      console.error('Failed to initialize help command:', error);
     });
     twitter.initialize();
     await weather.restore();
@@ -69,6 +74,7 @@ client.on(Events.InteractionCreate, interaction => {
     console.error('Failed to handle goon command:', error);
   });
 });
+client.on(Events.InteractionCreate, help.handleInteraction);
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);
