@@ -33,6 +33,7 @@ export function createHelpFeature(client) {
         { name: '/currency', value: 'Convert an amount between currencies, e.g. 100 EUR to CZK, at today\'s rate.' },
         { name: '/remind me|channel', value: 'Get a reminder by DM, or post one in a channel, e.g. when: 2h, tomorrow 9:00, 24.12. 18:00. Can repeat daily or weekly.' },
         { name: '/remind list|cancel', value: 'See or cancel your upcoming reminders.' },
+        { name: 'Moderators', value: '/ban, /unban, /kick, /timeout, /untimeout, /warn, /warnings, /unwarn, /purge, /slowmode, /lock, /unlock. Only shown to members with the matching permission.' },
       );
 
     void interaction.reply({
