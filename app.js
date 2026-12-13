@@ -47,7 +47,7 @@ const furdle = createFurdleFeature(client);
 const convert = createConvertFeature(client);
 const githubUpdates = createGithubUpdatesFeature(client);
 const botStatus = createBotStatusFeature(client);
-const server = createHealthServer();
+const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 let shutdownMonitor;
 let shutdownPromise;
 
