@@ -8,11 +8,12 @@ import { createTwitterFeature, parseTwitterTimeline, toFixupxLink } from './inde
 
 const sampleTimeline = posts => ({
   code: 200,
-  results: posts.map(({ id, link, author = 'Example' }) => ({
+  results: posts.map(({ id, link, author = 'Example', media = null }) => ({
     type: 'status',
     id,
     url: link,
     author: { screen_name: author },
+    ...(media ? { media } : {}),
   })),
 });
 
@@ -30,6 +31,12 @@ test('parses FxEmbed timeline statuses and converts X URLs into fixupx links', (
   const timeline = sampleTimeline([{
     id: 'post-1',
     link: 'https://x.com/example/status/1?ref=home&amp;src=share',
+    media: {
+      all: [
+        { type: 'photo', url: 'https://pbs.twimg.com/media/photo.jpg' },
+        { type: 'video', thumbnail_url: 'https://pbs.twimg.com/media/video.jpg' },
+      ],
+    },
   }, {
     id: 'repost-1',
     link: 'https://x.com/original/status/2',
@@ -39,6 +46,10 @@ test('parses FxEmbed timeline statuses and converts X URLs into fixupx links', (
   assert.deepEqual(parseTwitterTimeline(timeline, 'EXAMPLE'), [{
     id: 'post-1',
     link: 'https://x.com/example/status/1?ref=home&amp;src=share',
+    mediaUrls: [
+      'https://pbs.twimg.com/media/photo.jpg',
+      'https://pbs.twimg.com/media/video.jpg',
+    ],
   }]);
   assert.equal(
     toFixupxLink('https://twitter.com/example/status/1'),
