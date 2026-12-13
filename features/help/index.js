@@ -30,6 +30,7 @@ export function createHelpFeature(client) {
         { name: '/convert file', value: 'Convert video, audio and images, e.g. mp4 to mp3, jpg to png, video to gif.' },
         { name: '/convert gif', value: 'Turn up to 10 images into an animated GIF.' },
         { name: '/cookie', value: 'Open a fortune cookie for a random fortune and lucky numbers.' },
+        { name: '/currency', value: 'Convert an amount between currencies, e.g. 100 EUR to CZK, at today\'s rate.' },
       );
 
     void interaction.reply({

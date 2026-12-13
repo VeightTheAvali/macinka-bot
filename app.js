@@ -3,6 +3,7 @@ import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
 import { createCookieFeature } from './features/cookie/index.js';
 import { createConvertFeature } from './features/convert/index.js';
+import { createCurrencyFeature } from './features/currency/index.js';
 import { createFurdleFeature } from './features/furdle/index.js';
 import { createGithubUpdatesFeature } from './features/github-updates/index.js';
 import { createGoonFeature } from './features/goon/index.js';
@@ -47,6 +48,7 @@ const wordle = createWordleFeature(client);
 const furdle = createFurdleFeature(client);
 const convert = createConvertFeature(client);
 const cookie = createCookieFeature(client);
+const currency = createCurrencyFeature(client);
 const githubUpdates = createGithubUpdatesFeature(client);
 const botStatus = createBotStatusFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
@@ -85,6 +87,9 @@ client.once(Events.ClientReady, readyClient => {
     void cookie.initialize().catch(error => {
       console.error('Failed to initialize cookie command:', error);
     });
+    void currency.initialize().catch(error => {
+      console.error('Failed to initialize currency command:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore();
@@ -116,6 +121,7 @@ client.on(Events.InteractionCreate, help.handleInteraction);
 client.on(Events.InteractionCreate, furdle.handleInteraction);
 client.on(Events.InteractionCreate, convert.handleInteraction);
 client.on(Events.InteractionCreate, cookie.handleInteraction);
+client.on(Events.InteractionCreate, currency.handleInteraction);
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);
