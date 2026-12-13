@@ -14,3 +14,4 @@ start.bat
 .bot-shutdown-request
 .bot-process-id
 stop.bat
+.reminders.json

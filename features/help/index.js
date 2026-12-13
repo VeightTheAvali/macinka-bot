@@ -31,6 +31,8 @@ export function createHelpFeature(client) {
         { name: '/convert gif', value: 'Turn up to 10 images into an animated GIF.' },
         { name: '/cookie', value: 'Open a fortune cookie for a random fortune and lucky numbers.' },
         { name: '/currency', value: 'Convert an amount between currencies, e.g. 100 EUR to CZK, at today\'s rate.' },
+        { name: '/remind me|channel', value: 'Get a reminder by DM, or post one in a channel, e.g. when: 2h, tomorrow 9:00, 24.12. 18:00. Can repeat daily or weekly.' },
+        { name: '/remind list|cancel', value: 'See or cancel your upcoming reminders.' },
       );
 
     void interaction.reply({
