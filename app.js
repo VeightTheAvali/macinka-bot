@@ -19,6 +19,7 @@ import { createStatsFeature } from './features/stats/index.js';
 import { createCountingFeature } from './features/counting/index.js';
 import { createWelcomeFeature } from './features/welcome/index.js';
 import { createHangmanFeature } from './features/hangman/index.js';
+import { createTriviaFeature } from './features/trivia/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createHealthServer } from './lib/health-server.js';
 import { getTextChannel } from './lib/discord-channels.js';
@@ -71,6 +72,7 @@ const quoteBoard = createQuoteBoardFeature(client);
 const counting = createCountingFeature(client);
 const welcome = createWelcomeFeature(client);
 const hangman = createHangmanFeature(client);
+const trivia = createTriviaFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 let shutdownMonitor;
 let shutdownPromise;
@@ -89,6 +91,7 @@ async function sendMemoryUsage() {
 async function runDailyPosts() {
   await weather.checkSchedule();
   await cityOfDay.checkSchedule();
+  await trivia.checkSchedule();
 }
 
 client.once(Events.ClientReady, readyClient => {
@@ -134,6 +137,9 @@ client.once(Events.ClientReady, readyClient => {
     void hangman.initialize().catch(error => {
       console.error('Failed to initialize hangman command:', error);
     });
+    void trivia.initialize().catch(error => {
+      console.error('Failed to initialize trivia command:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore();
@@ -177,6 +183,7 @@ client.on(Events.InteractionCreate, counting.handleInteraction);
 client.on(Events.InteractionCreate, welcome.handleInteraction);
 client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
 client.on(Events.InteractionCreate, hangman.handleInteraction);
+client.on(Events.InteractionCreate, trivia.handleInteraction);
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);

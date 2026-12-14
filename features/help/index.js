@@ -38,6 +38,7 @@ export function createHelpFeature(client) {
         { name: '/counting', value: 'Counting channel score, record and hall of shame. Count up by one in #counting, never twice in a row.' },
         { name: '/welcome preview', value: 'Admins: preview the welcome card posted when someone joins.' },
         { name: '/hangman start|guess|stop', value: 'Hangman in this channel with Czech or English words. Anyone can guess a letter or the whole word; accents do not matter.' },
+        { name: '/trivia today|leaderboard', value: 'Answer the daily trivia question (one try a day) or see the top players.' },
         { name: 'Moderators', value: '/ban, /unban, /kick, /timeout, /untimeout, /warn, /warnings, /unwarn, /purge, /slowmode, /lock, /unlock. Only shown to members with the matching permission.' },
       );
 
