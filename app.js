@@ -86,6 +86,29 @@ const hangman = createHangmanFeature(client);
 const trivia = createTriviaFeature(client);
 const duel = createDuelFeature(client, { goon });
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
+const interactionHandlers = [
+  wordle.handleInteraction,
+  interaction => {
+    void goon.handleInteraction(interaction).catch(error => {
+      console.error('Failed to handle goon command:', error);
+    });
+  },
+  help.handleInteraction,
+  furdle.handleInteraction,
+  convert.handleInteraction,
+  cookie.handleInteraction,
+  currency.handleInteraction,
+  reminders.handleInteraction,
+  moderation.handleInteraction,
+  stats.handleInteraction,
+  counting.handleInteraction,
+  welcome.handleInteraction,
+  hangman.handleInteraction,
+  trivia.handleInteraction,
+  interaction => {
+    void duel.handleInteraction(interaction);
+  },
+];
 let shutdownMonitor;
 let shutdownPromise;
 let lastPostedMemory = null;
@@ -176,31 +199,13 @@ client.on(Events.MessageCreate, furdle.handleMessageCreate);
 client.on(Events.MessageUpdate, wordle.handleMessageUpdate);
 client.on(Events.MessageDelete, wordle.handleMessageDelete);
 client.on(Events.MessageBulkDelete, messages => messages.forEach(wordle.handleMessageDelete));
-client.on(Events.InteractionCreate, wordle.handleInteraction);
-client.on(Events.InteractionCreate, interaction => {
-  void goon.handleInteraction(interaction).catch(error => {
-    console.error('Failed to handle goon command:', error);
-  });
-});
-client.on(Events.InteractionCreate, help.handleInteraction);
-client.on(Events.InteractionCreate, furdle.handleInteraction);
-client.on(Events.InteractionCreate, convert.handleInteraction);
-client.on(Events.InteractionCreate, cookie.handleInteraction);
-client.on(Events.InteractionCreate, currency.handleInteraction);
-client.on(Events.InteractionCreate, reminders.handleInteraction);
-client.on(Events.InteractionCreate, moderation.handleInteraction);
 client.on(Events.MessageCreate, stats.handleMessageCreate);
-client.on(Events.InteractionCreate, stats.handleInteraction);
 client.on(Events.MessageReactionAdd, quoteBoard.handleReactionAdd);
 client.on(Events.MessageReactionRemove, quoteBoard.handleReactionRemove);
 client.on(Events.MessageCreate, counting.handleMessageCreate);
-client.on(Events.InteractionCreate, counting.handleInteraction);
-client.on(Events.InteractionCreate, welcome.handleInteraction);
 client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
-client.on(Events.InteractionCreate, hangman.handleInteraction);
-client.on(Events.InteractionCreate, trivia.handleInteraction);
 client.on(Events.InteractionCreate, interaction => {
-  void duel.handleInteraction(interaction);
+  for (const handleInteraction of interactionHandlers) handleInteraction(interaction);
 });
 
 client.on(Events.Error, error => {
