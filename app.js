@@ -14,6 +14,7 @@ import { createTwitterFeature } from './features/twitter/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
 import { createBotStatusFeature } from './features/bot-status/index.js';
+import { createQuoteBoardFeature } from './features/quote-board/index.js';
 import { createStatsFeature } from './features/stats/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createHealthServer } from './lib/health-server.js';
@@ -42,9 +43,10 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMessageReactions,
   ],
-  // Needed to hear about edits and deletions of messages sent before this run.
-  partials: [Partials.Message],
+  // Needed to hear about edits, deletions and reactions on messages sent before this run.
+  partials: [Partials.Message, Partials.Reaction, Partials.User],
 });
 
 const weather = createWeatherFeature(client);
@@ -62,6 +64,7 @@ const moderation = createModerationFeature(client);
 const githubUpdates = createGithubUpdatesFeature(client);
 const botStatus = createBotStatusFeature(client);
 const stats = createStatsFeature(client);
+const quoteBoard = createQuoteBoardFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 let shutdownMonitor;
 let shutdownPromise;
@@ -152,6 +155,8 @@ client.on(Events.InteractionCreate, reminders.handleInteraction);
 client.on(Events.InteractionCreate, moderation.handleInteraction);
 client.on(Events.MessageCreate, stats.handleMessageCreate);
 client.on(Events.InteractionCreate, stats.handleInteraction);
+client.on(Events.MessageReactionAdd, quoteBoard.handleReactionAdd);
+client.on(Events.MessageReactionRemove, quoteBoard.handleReactionRemove);
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);

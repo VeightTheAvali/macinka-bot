@@ -34,6 +34,7 @@ export function createHelpFeature(client) {
         { name: '/remind me|channel', value: 'Get a reminder by DM, or post one in a channel, e.g. when: 2h, tomorrow 9:00, 24.12. 18:00. Can repeat daily or weekly.' },
         { name: '/remind list|cancel', value: 'See or cancel your upcoming reminders.' },
         { name: '/stats server|user', value: 'Server activity: who talks most, busiest hours and days, top channels, or one member.' },
+        { name: '\u2b50 Quote board', value: 'React ⭐ to a message to save it to #citaty.' },
         { name: 'Moderators', value: '/ban, /unban, /kick, /timeout, /untimeout, /warn, /warnings, /unwarn, /purge, /slowmode, /lock, /unlock. Only shown to members with the matching permission.' },
       );
 

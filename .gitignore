@@ -19,3 +19,4 @@ stop.bat
 features/twitter/accounts.json
 restart.bat
 .server-stats.json
+.quote-board.json
