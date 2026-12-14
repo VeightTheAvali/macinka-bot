@@ -40,7 +40,7 @@ test('registers and replies to the help command', async () => {
   assert.equal(replyPayload.embeds[0].data.title, 'Bot commands');
   assert.deepEqual(
     replyPayload.embeds[0].data.fields.map(field => field.name),
-    ['/help', '/mystats', '/devstats', '/goon use', '/goon reset|decrease|increase|set', '/leaderboard', '/furdle start|guess|giveup', '/furdle add', '/convert file', '/convert gif', '/cookie', '/currency', '/remind me|channel', '/remind list|cancel', '/stats server|user', '⭐ Quote board', '/counting', '/welcome preview', '/hangman start|guess|stop', '/trivia today|leaderboard', 'Moderators'],
+    ['/help', '/mystats', '/devstats', '/goon use', '/goon reset|decrease|increase|set', '/leaderboard', '/furdle start|guess|giveup', '/furdle add', '/convert file', '/convert gif', '/cookie', '/currency', '/remind me|channel', '/remind list|cancel', '/stats server|user', '⭐ Quote board', '/counting', '/welcome preview', '/hangman start|guess|stop', '/trivia today|leaderboard', '/duel', 'Moderators'],
   );
 });
 
