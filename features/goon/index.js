@@ -1,10 +1,11 @@
-import { MessageFlags, PermissionsBitField, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, MessageFlags, PermissionsBitField, SlashCommandBuilder } from 'discord.js';
 import { fileURLToPath } from 'node:url';
 import { CHANNELS, ROLE_IDS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 
 const GOON_STATE_PATH = fileURLToPath(new URL('../../.goon-counter.json', import.meta.url));
+const LEADERBOARD_COLOR = 0xF1C40F;
 
 export const goonCommand = new SlashCommandBuilder()
   .setName('goon')
@@ -35,6 +36,19 @@ export const goonCommand = new SlashCommandBuilder()
 export const leaderboardCommand = new SlashCommandBuilder()
   .setName('leaderboard')
   .setDescription('Show the goon leaderboard');
+
+// leaders is [userId, count] pairs, highest count first. Everyone tied for first gets the crown.
+export function buildLeaderboardEmbed(leaders) {
+  const lines = leaders.map(([userId, count], index) => {
+    if (count === leaders[0][1]) return `👑 **<@${userId}> — ${count}**`;
+    const place = { 1: '🥈', 2: '🥉' }[index] || `${index + 1}.`;
+    return `${place} <@${userId}> — ${count}`;
+  });
+  return new EmbedBuilder()
+    .setColor(LEADERBOARD_COLOR)
+    .setTitle('🏆 Goon Leaderboard')
+    .setDescription(lines.join('\n'));
+}
 
 function isValidCounts(counts) {
   return typeof counts === 'object'
@@ -221,13 +235,11 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
 
   async function showLeaderboard(interaction) {
     const leaders = getSortedCounts().slice(0, 10);
-    const content = leaders.length
-      ? `**Goon leaderboard**\n${leaders.map(([userId, count], index) => (
-        `${index + 1}. <@${userId}> — **${count}**`
-      )).join('\n')}`
-      : 'The goon leaderboard is empty. Use `/goon` to get started.';
+    const reply = leaders.length
+      ? { embeds: [buildLeaderboardEmbed(leaders)] }
+      : { content: 'The goon leaderboard is empty. Use `/goon use` to get started.' };
 
-    await interaction.editReply({ content, allowedMentions: { parse: [] } });
+    await interaction.editReply({ ...reply, allowedMentions: { parse: [] } });
   }
 
   async function handleInteraction(interaction) {

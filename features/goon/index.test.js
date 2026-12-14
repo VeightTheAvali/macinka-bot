@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { CHANNELS, ROLE_IDS } from '../../lib/config.js';
-import { createGoonFeature } from './index.js';
+import { buildLeaderboardEmbed, createGoonFeature } from './index.js';
 
 function createStateDirectory() {
   return mkdtempSync(path.join(os.tmpdir(), 'goon-counter-'));
@@ -222,7 +222,10 @@ test('leaderboard sorts by count and registers both slash commands to the bot gu
     const leaderboard = createInteraction('leaderboard');
     await feature.handleInteraction(leaderboard);
     assert.equal(leaderboard.deferred, true);
-    assert.ok(leaderboard.replyPayload.content.indexOf('<@456>') < leaderboard.replyPayload.content.indexOf('<@123>'));
+    assert.equal(
+      leaderboard.replyPayload.embeds[0].toJSON().description,
+      '👑 **<@456> — 3**\n🥈 <@123> — 2',
+    );
     assert.deepEqual(leaderboard.replyPayload.allowedMentions.parse, []);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -273,6 +276,41 @@ test('does not fetch all members when the current leader already holds the only 
         .map(member => member.id),
       ['456'],
     );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('leaderboard shows a crown, medals and plain numbers in a gold embed', () => {
+  const embed = buildLeaderboardEmbed([['1', 42], ['2', 30], ['3', 21], ['4', 9], ['5', 4]]).toJSON();
+  assert.equal(embed.title, '🏆 Goon Leaderboard');
+  assert.equal(embed.color, 0xF1C40F);
+  assert.equal(embed.description, [
+    '👑 **<@1> — 42**',
+    '🥈 <@2> — 30',
+    '🥉 <@3> — 21',
+    '4. <@4> — 9',
+    '5. <@5> — 4',
+  ].join('\n'));
+});
+
+test('everyone tied for first place gets the crown', () => {
+  const embed = buildLeaderboardEmbed([['1', 7], ['2', 7], ['3', 5], ['4', 2]]).toJSON();
+  assert.equal(embed.description, [
+    '👑 **<@1> — 7**',
+    '👑 **<@2> — 7**',
+    '🥉 <@3> — 5',
+    '4. <@4> — 2',
+  ].join('\n'));
+});
+
+test('an empty leaderboard explains how to get started', async () => {
+  const directory = createStateDirectory();
+  try {
+    const feature = createGoonFeature({}, { statePath: path.join(directory, 'counts.json') });
+    const leaderboard = createInteraction('leaderboard');
+    await feature.handleInteraction(leaderboard);
+    assert.match(leaderboard.replyPayload.content, /leaderboard is empty/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
