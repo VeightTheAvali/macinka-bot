@@ -13,35 +13,50 @@ function setup(t, { previousState, initialTime = '2026-12-12T10:00:00.000Z' } = 
   t.after(() => rmSync(directory, { recursive: true, force: true }));
 
   let currentTime = new Date(initialTime);
-  let savedMessage;
-  const message = {
-    id: 'status-message',
-    pinned: false,
-    edit: async content => {
-      message.content = content;
-      return message;
-    },
-    pin: async () => {
-      message.pinned = true;
-      return message;
-    },
-  };
+  let messageSequence = 0;
+  let currentMessage;
+  const messages = new Map();
+  function createMessage(content) {
+    const message = {
+      id: `status-message-${++messageSequence}`,
+      channelId: 'status-channel',
+      author: { id: 'bot' },
+      content,
+      deleted: false,
+      edit: async updatedContent => {
+        message.content = updatedContent;
+        return message;
+      },
+      delete: async () => {
+        message.deleted = true;
+        messages.delete(message.id);
+      },
+    };
+    messages.set(message.id, message);
+    currentMessage = message;
+    return message;
+  }
   const channel = {
+    id: 'status-channel',
     isTextBased: () => true,
-    send: async content => {
-      message.content = content;
-      savedMessage = message;
-      return message;
-    },
+    send: async content => createMessage(content),
     messages: {
       fetch: async id => {
-        assert.equal(id, 'status-message');
-        if (!savedMessage) throw Object.assign(new Error('Unknown Message'), { code: 10008 });
-        return savedMessage;
+        const found = messages.get(id);
+        if (!found) throw Object.assign(new Error('Unknown Message'), { code: 10008 });
+        return found;
       },
     },
   };
-  const client = { channels: { fetch: async () => channel } };
+  const client = {
+    user: { id: 'bot' },
+    channels: {
+      fetch: async id => {
+        assert.equal(id, 'status-channel');
+        return channel;
+      },
+    },
+  };
   const feature = createBotStatusFeature(client, {
     channelId: 'status-channel',
     statePath,
@@ -51,31 +66,60 @@ function setup(t, { previousState, initialTime = '2026-12-12T10:00:00.000Z' } = 
 
   return {
     feature,
-    message,
+    get message() { return currentMessage; },
     statePath,
     shutdownRequestPath,
     setTime: value => { currentTime = new Date(value); },
   };
 }
 
-test('creates and pins a status message, then updates it before shutdown', async t => {
-  const { feature, message, statePath, shutdownRequestPath } = setup(t);
+test('creates a status message and keeps it at the bottom, then updates it before shutdown', async t => {
+  const context = setup(t);
 
-  await feature.initialize();
-  assert.equal(message.pinned, true);
-  assert.match(message.content, /Bot status: 🟢 Online/);
+  await context.feature.initialize();
+  assert.match(context.message.content, /Bot status: 🟢 Online/);
 
-  writeFileSync(shutdownRequestPath, 'stop');
-  assert.equal(feature.shutdownRequested(), true);
-  await feature.stop();
+  const originalMessage = context.message;
+  await context.feature.handleMessageCreate({
+    id: 'user-message',
+    channelId: 'status-channel',
+    author: { id: 'user' },
+    content: 'A new message',
+  });
+  assert.equal(originalMessage.deleted, true);
+  assert.notEqual(context.message.id, originalMessage.id);
+  assert.equal(JSON.parse(readFileSync(context.statePath, 'utf8')).messageId, context.message.id);
 
-  assert.match(message.content, /Bot status: 🔴 Offline/);
-  assert.equal(feature.shutdownRequested(), false);
-  assert.equal(JSON.parse(readFileSync(statePath, 'utf8')).status, 'offline');
+  const beforeBotMessage = context.message;
+  await context.feature.handleMessageCreate({
+    id: 'github-update',
+    channelId: 'status-channel',
+    author: { id: 'bot' },
+    content: 'New commit pushed',
+  });
+  assert.equal(beforeBotMessage.deleted, true);
+
+  const stickyMessageId = context.message.id;
+  await context.feature.handleMessageCreate(context.message);
+  await context.feature.handleMessageCreate({
+    id: 'outside-message',
+    channelId: 'other-channel',
+    author: { id: 'user' },
+    content: 'Not in the status channel',
+  });
+  assert.equal(context.message.id, stickyMessageId);
+
+  writeFileSync(context.shutdownRequestPath, 'stop');
+  assert.equal(context.feature.shutdownRequested(), true);
+  await context.feature.stop();
+
+  assert.match(context.message.content, /Bot status: 🔴 Offline/);
+  assert.equal(context.feature.shutdownRequested(), false);
+  assert.equal(JSON.parse(readFileSync(context.statePath, 'utf8')).status, 'offline');
 });
 
 test('reports the estimated outage after an unclean stop', async t => {
-  const { feature, message } = setup(t, {
+  const context = setup(t, {
     previousState: {
       status: 'online',
       messageId: 'status-message',
@@ -85,8 +129,8 @@ test('reports the estimated outage after an unclean stop', async t => {
     initialTime: '2026-12-12T10:00:00.000Z',
   });
 
-  await feature.initialize();
+  await context.feature.initialize();
 
-  assert.match(message.content, /Previous outage:/);
-  assert.match(message.content, /1h; estimated from the last heartbeat/);
+  assert.match(context.message.content, /Previous outage:/);
+  assert.match(context.message.content, /1h; estimated from the last heartbeat/);
 });

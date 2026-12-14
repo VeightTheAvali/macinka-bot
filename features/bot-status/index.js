@@ -73,6 +73,14 @@ export function createBotStatusFeature(client, {
   let channel;
   let message;
   let initializationPromise;
+  let statusQueue = Promise.resolve();
+  let lastStatusContent;
+
+  function queueStatusTask(task) {
+    const queued = statusQueue.then(task);
+    statusQueue = queued.catch(() => {});
+    return queued;
+  }
 
   async function getChannel() {
     const statusChannel = await client.channels.fetch(channelId);
@@ -98,6 +106,7 @@ export function createBotStatusFeature(client, {
   }
 
   async function saveStatus(content) {
+    lastStatusContent = content;
     const existing = await getStatusMessage();
     if (existing) {
       message = await existing.edit(content);
@@ -107,11 +116,17 @@ export function createBotStatusFeature(client, {
       writeJsonState(statePath, state);
     }
 
-    if (!message.pinned) {
-      message = await message.pin('Current bot status.');
-    }
     state.messageId = message.id;
     writeJsonState(statePath, state);
+  }
+
+  async function recreateStatus(content) {
+    const existing = await getStatusMessage();
+    if (existing) await existing.delete();
+    message = undefined;
+    delete state.messageId;
+    writeJsonState(statePath, state);
+    await saveStatus(content);
   }
 
   async function initialize() {
@@ -140,7 +155,7 @@ export function createBotStatusFeature(client, {
           : null,
       };
 
-      await saveStatus(onlineMessage(state));
+      await queueStatusTask(() => recreateStatus(onlineMessage(state)));
     })();
 
     try {
@@ -155,14 +170,32 @@ export function createBotStatusFeature(client, {
       if (initializationPromise) await initializationPromise;
       if (!state || state.status !== 'online') await initialize();
 
-      const offlineAt = now().toISOString();
-      state.status = 'offline';
-      state.offlineAt = offlineAt;
-      state.lastHeartbeatAt = offlineAt;
-      await saveStatus(offlineMessage(state));
+      await queueStatusTask(async () => {
+        const offlineAt = now().toISOString();
+        state.status = 'offline';
+        state.offlineAt = offlineAt;
+        state.lastHeartbeatAt = offlineAt;
+        await saveStatus(offlineMessage(state));
+      });
     } finally {
       unlinkIfPresent(shutdownRequestPath);
     }
+  }
+
+  function handleMessageCreate(createdMessage) {
+    if ((createdMessage.channelId ?? createdMessage.channel?.id) !== channelId) return Promise.resolve();
+
+    return queueStatusTask(async () => {
+      if (state?.status !== 'online') return;
+      if (
+        createdMessage.id === state.messageId
+        || (
+          createdMessage.author?.id === client.user?.id
+          && createdMessage.content === lastStatusContent
+        )
+      ) return;
+      await recreateStatus(onlineMessage(state));
+    });
   }
 
   function heartbeat() {
@@ -175,6 +208,7 @@ export function createBotStatusFeature(client, {
     initialize,
     stop,
     heartbeat,
+    handleMessageCreate,
     shutdownRequested: () => existsSync(shutdownRequestPath),
   };
 }

@@ -25,7 +25,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 - **Duels:** `/duel opponent:@someone` challenges a member to rock paper scissors (default) or a coin flip, with an optional `bet` of goon points. Both players need enough points. The opponent accepts or declines with buttons; in rock paper scissors both pick secretly with buttons and the moves are revealed together (a tie moves nothing). The loser pays the bet to the winner from their goon count, and the top-gooner role follows the new leader. Challenges and picks expire after 2 minutes.
 - **GitHub updates:** Posts GitHub pushes to the bot-updates channel: who pushed, the branch, and each new commit (with its author when someone else wrote it). The bot remembers the latest commit of every branch in `.github-updates-state.json`. It checks once at startup, then checks only when a signed GitHub `push` webhook arrives; there is no scheduled polling fallback. Force pushes are marked, new branches show their own commits and deleted branches are ignored. Requires `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET` in `.env`. Configure a webhook in the repository's **Settings > Webhooks** with content type `application/json`, the `push` event, the same secret, and a publicly reachable HTTPS payload URL ending in `/github-webhook` (the bot listens on `PORT`, default `3000`). On first run it only records the current branches, so old pushes are not reposted.
 - **Admin alerts:** Sends bot errors and RAM usage reports to `CHANNELS.adminAlerts`; normal logs and other bot messages are not sent there. RAM is reported at startup, then only when RSS or heap changes by at least 25 MB (`MEMORY_ALERT_MB`), checked every five minutes.
-- **Bot status:** Keeps a pinned status message in the configured status channel. It updates when the bot starts and when it shuts down using `stop.bat`; on the next startup it reports the duration of a graceful or unexpected outage.
+- **Bot status:** Keeps a status message at the bottom of the configured status channel, reposting it after new messages. It updates when the bot starts and when it shuts down using `stop.bat`; on the next startup it reports the duration of a graceful or unexpected outage.
 - **Health endpoint:** Serves a health response at `/` on port `3000` by default.
 
 ## Setup
@@ -36,7 +36,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 4. Invite the bot to the server with the permissions and intent described below.
 5. Run `npm install`, then `npm start`.
 
-Run `stop.bat` from the project folder to post the offline status and shut down the running bot cleanly. If the bot crashes or the machine loses power, the pinned message cannot be updated while the bot is offline; the next startup reports an estimated outage based on the last heartbeat.
+Run `stop.bat` from the project folder to post the offline status and shut down the running bot cleanly. If the bot crashes or the machine loses power, the status message cannot be updated while the bot is offline; the next startup reports an estimated outage based on the last heartbeat.
 
 Add X usernames without `@` to `features/twitter/accounts.json`, for example `["NASA", "xdevelopers"]`. On first run the bot records the latest post for each account without backfilling older posts; later posts are checked every three minutes. This no-key FxEmbed API is operated by a third party and may stop working or change its limits.
 
@@ -83,7 +83,7 @@ Enable the **Message Content Intent** so the bot can read Wordle result messages
 - **Weather channel:** View Channel, Read Message History, Send Messages, and Embed Links.
 - **City of the Day channel:** View Channel, Send Messages, and Embed Links.
 - **Admin alerts channel:** View Channel and Send Messages.
-- **Bot status channel:** View Channel, Read Message History, Send Messages, and Manage Messages (to pin the status message).
+- **Bot status channel:** View Channel, Read Message History, and Send Messages.
 - **Moderation:** Ban Members, Kick Members, Moderate Members, Manage Messages and Manage Channels (server-wide), View Channel, Send Messages and Embed Links in the mod log channel, and a role above the members it should moderate.
 - **Quotes channel (citaty):** View Channel, Send Messages and Embed Links; the bot also needs Read Message History in the channels people quote from.
 - **Counting channel:** View Channel, Send Messages, Add Reactions and Read Message History.

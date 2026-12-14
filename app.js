@@ -196,6 +196,11 @@ client.once(Events.ClientReady, readyClient => {
 
 client.on(Events.MessageCreate, wordle.handleMessageCreate);
 client.on(Events.MessageCreate, furdle.handleMessageCreate);
+client.on(Events.MessageCreate, message => {
+  void botStatus.handleMessageCreate(message).catch(error => {
+    console.error('Failed to keep the bot status at the bottom of its channel:', error);
+  });
+});
 client.on(Events.MessageUpdate, wordle.handleMessageUpdate);
 client.on(Events.MessageDelete, wordle.handleMessageDelete);
 client.on(Events.MessageBulkDelete, messages => messages.forEach(wordle.handleMessageDelete));
