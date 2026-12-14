@@ -16,3 +16,5 @@ start.bat
 stop.bat
 .reminders.json
 .moderation-warnings.json
+features/twitter/accounts.json
+restart.bat

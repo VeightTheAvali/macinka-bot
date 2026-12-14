@@ -20,7 +20,15 @@ export function parseTwitterTimeline(payload, account) {
       && typeof post.url === 'string'
       && post.author?.screen_name?.toLowerCase() === accountName
     ))
-    .map(post => ({ id: post.id, link: post.url }));
+    .map(post => ({
+      id: post.id,
+      link: post.url,
+      mediaUrls: Array.isArray(post.media?.all)
+        ? post.media.all
+          .map(media => media.type === 'video' ? media.thumbnail_url : media.url)
+          .filter(url => typeof url === 'string')
+        : [],
+    }));
 }
 
 export function toFixupxLink(postLink) {
@@ -115,6 +123,7 @@ export function createTwitterFeature(client, {
       await channel.send({
         content: `New post from @${account}:\n${toFixupxLink(post.link)}`,
         allowedMentions: { parse: [] },
+        embeds: post.mediaUrls.slice(0, 10).map(url => ({ image: { url } })),
       });
       lastPostByAccount[account] = post.id;
       writeJsonState(statePath, lastPostByAccount);
