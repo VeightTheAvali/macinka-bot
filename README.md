@@ -17,7 +17,7 @@ A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wo
 - **Reminders:** `/remind me` sends you a DM (or pings you in the channel if your DMs are closed) and `/remind channel` posts in a channel (the current one by default) about a task, event or deadline. `when` accepts `10m`, `in 2 hours 30 min`, `18:30`, `6pm`, `tomorrow 9:00`, `friday 17:00`, `24.12. 18:00`, `24.12.2026` or `2027-01-05 8:00` (times in `WEATHER_TIMEZONE`, date without a time means 9:00), up to a year ahead, and `repeat` can be every day or every week. `/remind list` shows your reminders and `/remind cancel` removes one (members with Manage Messages can cancel anyone's). Each member can have 25. Reminders are saved in `.reminders.json`, so they survive restarts; ones that came due while the bot was offline are sent on startup and marked late.
 - **Moderation:** `/ban` (optionally deleting the last hour, day or week of messages), `/unban` (by user ID), `/kick`, `/timeout` (e.g. `10m`, `2h30m`, `1d`, up to 28 days) and `/untimeout`, `/warn`, `/warnings` and `/unwarn` (warnings are saved in `.moderation-warnings.json` and sent to the member by DM), `/purge` (bulk delete up to 100 recent messages, optionally only from one member; pinned messages and messages older than 14 days are kept), `/slowmode` and `/lock` / `/unlock` (stop `@everyone` from sending messages in a channel). Each command is only visible to members with the matching Discord permission (Ban Members, Kick Members, Timeout Members, Manage Messages or Manage Channels; server admins can change this under Server Settings > Integrations). Moderators can't act on members whose highest role is as high as theirs, and the bot's own role must be above the member's. Banned, kicked, timed-out and warned members get a DM with the reason. Every action is posted to the mod log channel (`CHANNELS.modLog`, or the first channel named like `mod-log`), and the reason also goes to Discord's audit log. Replies are private to the moderator.
 - **GitHub updates:** Posts every push to the bot-updates channel: who pushed, the branch, and each new commit (with its author when someone else wrote it). The bot remembers the latest commit of every branch in `.github-updates-state.json` and checks GitHub every 30 seconds (`GITHUB_POLL_SECONDS`), so each push is posted once, in order, with nothing skipped after a restart. Force pushes are marked, new branches show their own commits and deleted branches are ignored. Needs `GITHUB_TOKEN` in `.env`. On first run it only records the current branches, so old pushes are not reposted. For posts within a second, add a GitHub webhook (Settings > Webhooks, content type `application/json`, event `push`) pointing at `http://<bot host>:3000/github-webhook` and put the same secret in `GITHUB_WEBHOOK_SECRET`.
-- **Memory reporting:** Prints bot process memory at startup and once per minute; it posts the same report at startup and every five minutes.
+- **Memory reporting:** Prints bot process memory at startup and once per minute; it posts the report to Discord at startup, then checks every five minutes and posts again only when RSS or heap has moved by at least 25 MB (`MEMORY_ALERT_MB`) since the last post.
 - **Bot status:** Keeps a pinned status message in the configured status channel. It updates when the bot starts and when it shuts down using `stop.bat`; on the next startup it reports the duration of a graceful or unexpected outage.
 - **Health endpoint:** Serves a health response at `/` on port `3000` by default.
 
@@ -42,6 +42,7 @@ Optional environment variables:
 | `WEATHER_POST_TIME` | `08:00` | Daily post time in 24-hour `HH:MM` format |
 | `WEATHER_TIMEZONE` | `Europe/Prague` | Timezone used for daily schedules and Wordle dates |
 | `PORT` | `3000` | Port for the health endpoint |
+| `MEMORY_ALERT_MB` | `25` | How many MB memory must change before it is posted to Discord again |
 | `GITHUB_TOKEN` | - | GitHub token that can read the repo; enables the GitHub updates feature |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repo whose pushes are posted |
 | `GITHUB_POLL_SECONDS` | `30` | How often to check GitHub for new pushes (at least 10) |
@@ -58,7 +59,7 @@ Optional environment variables:
 | `wordleSource` | Wordle result messages |
 | `wordleOutput` | Pinned Wordle stats board |
 | `twitterOutput` | New X posts converted to `fixupx.com` links |
-| `memoryUsage` | Periodic memory reports |
+| `memoryUsage` | Memory at startup and after big changes |
 | `botStatus` | Pinned online/offline status and outage reports |
 | `botUpdates` | Pushed commits from GitHub (empty = channel named like `bot-updates`) |
 | `modLog` | Moderation actions (empty = channel named like `mod-log`; none = no log) |

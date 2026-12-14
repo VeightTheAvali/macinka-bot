@@ -14,10 +14,15 @@ import { createTwitterFeature } from './features/twitter/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
 import { createBotStatusFeature } from './features/bot-status/index.js';
-import { CHANNELS, PORT } from './lib/config.js';
+import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createHealthServer } from './lib/health-server.js';
 import { getTextChannel } from './lib/discord-channels.js';
-import { getMemoryUsageMessage, logMemoryUsage } from './lib/memory-log.js';
+import {
+  formatMemoryChangeMessage,
+  formatMemoryUsageMessage,
+  logMemoryUsage,
+  shouldReportMemory,
+} from './lib/memory-log.js';
 
 const BOT_PROCESS_ID_PATH = '.bot-process-id';
 const SHUTDOWN_REQUEST_PATH = '.bot-shutdown-request';
@@ -58,10 +63,16 @@ const botStatus = createBotStatusFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 let shutdownMonitor;
 let shutdownPromise;
+let lastPostedMemory = null;
 
 async function sendMemoryUsage() {
+  const current = process.memoryUsage();
+  if (!shouldReportMemory(lastPostedMemory, current, MEMORY_ALERT_MB * 1024 * 1024)) return;
   const channel = await getTextChannel(client, CHANNELS.memoryUsage, 'Memory usage');
-  await channel.send(await getMemoryUsageMessage());
+  await channel.send(lastPostedMemory
+    ? formatMemoryChangeMessage(lastPostedMemory, current)
+    : formatMemoryUsageMessage(current));
+  lastPostedMemory = current;
 }
 
 async function runDailyPosts() {
