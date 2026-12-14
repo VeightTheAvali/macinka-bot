@@ -17,6 +17,7 @@ import { createBotStatusFeature } from './features/bot-status/index.js';
 import { createQuoteBoardFeature } from './features/quote-board/index.js';
 import { createStatsFeature } from './features/stats/index.js';
 import { createCountingFeature } from './features/counting/index.js';
+import { createWelcomeFeature } from './features/welcome/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createHealthServer } from './lib/health-server.js';
 import { getTextChannel } from './lib/discord-channels.js';
@@ -67,6 +68,7 @@ const botStatus = createBotStatusFeature(client);
 const stats = createStatsFeature(client);
 const quoteBoard = createQuoteBoardFeature(client);
 const counting = createCountingFeature(client);
+const welcome = createWelcomeFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 let shutdownMonitor;
 let shutdownPromise;
@@ -124,6 +126,9 @@ client.once(Events.ClientReady, readyClient => {
     void counting.initialize().catch(error => {
       console.error('Failed to initialize counting command:', error);
     });
+    void welcome.initialize().catch(error => {
+      console.error('Failed to initialize welcome command:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore();
@@ -164,6 +169,8 @@ client.on(Events.MessageReactionAdd, quoteBoard.handleReactionAdd);
 client.on(Events.MessageReactionRemove, quoteBoard.handleReactionRemove);
 client.on(Events.MessageCreate, counting.handleMessageCreate);
 client.on(Events.InteractionCreate, counting.handleInteraction);
+client.on(Events.InteractionCreate, welcome.handleInteraction);
+client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);

@@ -36,6 +36,7 @@ export function createHelpFeature(client) {
         { name: '/stats server|user', value: 'Server activity: who talks most, busiest hours and days, top channels, or one member.' },
         { name: '\u2b50 Quote board', value: 'React ⭐ to a message to save it to #citaty.' },
         { name: '/counting', value: 'Counting channel score, record and hall of shame. Count up by one in #counting, never twice in a row.' },
+        { name: '/welcome preview', value: 'Admins: preview the welcome card posted when someone joins.' },
         { name: 'Moderators', value: '/ban, /unban, /kick, /timeout, /untimeout, /warn, /warnings, /unwarn, /purge, /slowmode, /lock, /unlock. Only shown to members with the matching permission.' },
       );
 
