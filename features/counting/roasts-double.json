@@ -1,0 +1,6 @@
+[
+  "{user}, you can't count twice in a row. Let someone else play. Streak of {streak} lost.",
+  "{user} tried to solo the counting channel. Streak of {streak} is gone, back to 1.",
+  "{user}, it's a team game. Two in a row ends it. Back to 1.",
+  "{user}, dvakrát za sebou se nepočítá. Streak {streak} je fuč."
+]
