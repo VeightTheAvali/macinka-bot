@@ -7,6 +7,7 @@ import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 const ACCOUNTS_PATH = fileURLToPath(new URL('./accounts.json', import.meta.url));
 const STATE_PATH = fileURLToPath(new URL('../../.twitter-posts-state.json', import.meta.url));
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
+const FXEMBED_404_RETRY_DELAY_MS = 1_000;
 
 export function parseTwitterTimeline(payload, account) {
   if (!Array.isArray(payload?.results)) {
@@ -85,14 +86,21 @@ export function createTwitterFeature(client, {
 
   async function fetchAccountFeed(account) {
     const url = `https://api.fxtwitter.com/2/profile/${encodeURIComponent(account)}/statuses?count=20&with_replies=1&since=0`;
-    const response = await fetchImpl(url, {
-      headers: { 'User-Agent': 'macinka-bot/1.0' },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const response = await fetchImpl(url, {
+        headers: { 'User-Agent': 'macinka-bot/1.0' },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (response.ok) {
+        return parseTwitterTimeline(await response.json(), account);
+      }
+      if (response.status === 404 && attempt === 0) {
+        await new Promise(resolve => setTimeout(resolve, FXEMBED_404_RETRY_DELAY_MS));
+        continue;
+      }
       throw new Error(`FxEmbed could not retrieve a timeline for @${account} (HTTP ${response.status}); its upstream may be temporarily unable to serve this profile.`);
     }
-    return parseTwitterTimeline(await response.json(), account);
+    throw new Error(`FxEmbed could not retrieve a timeline for @${account} after retrying HTTP 404.`);
   }
 
   async function pollAccount(account) {

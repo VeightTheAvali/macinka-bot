@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -109,5 +109,30 @@ test('initializes without backfilling, then forwards new posts once in chronolog
     assert.ok(sent.every(message => message.allowedMentions.parse.length === 0));
     await feature.poll();
     assert.equal(sent.length, 2);
+  });
+});
+
+test('retries a transient FxEmbed 404 once before initializing account tracking', async () => {
+  await withTempFiles(['Example'], async ({ accountsPath, statePath }) => {
+    let attempts = 0;
+    const feature = createTwitterFeature({}, {
+      accountsPath,
+      statePath,
+      fetchImpl: async () => {
+        attempts += 1;
+        if (attempts === 1) return { ok: false, status: 404 };
+        return {
+          ok: true,
+          json: async () => sampleTimeline([
+            { id: 'post-1', link: 'https://x.com/Example/status/1' },
+          ]),
+        };
+      },
+    });
+
+    await feature.poll();
+
+    assert.equal(attempts, 2);
+    assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')), { example: 'post-1' });
   });
 });

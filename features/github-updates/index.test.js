@@ -141,14 +141,19 @@ test('a failed send keeps the old head so the push is retried, not lost', async 
   assert.equal(ctx.saved().branches.main, 'a2');
 });
 
-test('webhook requests are checked against the secret', () => {
-  const { feature } = setup();
+test('only signed push webhooks trigger a GitHub check', async () => {
+  const { feature, requests } = setup();
   const body = Buffer.from('{"ref":"refs/heads/main"}');
   const signature = `sha256=${createHmac('sha256', 's').update(body).digest('hex')}`;
   assert.equal(verifyWebhookSignature('s', body, signature), true);
   assert.equal(verifyWebhookSignature('s', body, 'sha256=00'), false);
   assert.equal(feature.handleWebhook({ body, signature: 'sha256=00', event: 'push' }), 401);
   assert.equal(feature.handleWebhook({ body, signature, event: 'ping' }), 204);
+
+  const requestCount = requests.length;
+  assert.equal(feature.handleWebhook({ body, signature, event: 'push' }), 204);
+  assert.equal(requests.length, requestCount + 1);
+  await feature.poll();
 });
 
 test('shortens commit messages to the first line', () => {

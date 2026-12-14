@@ -13,6 +13,7 @@ start.bat
 .bot-status-state.json
 .bot-shutdown-request
 .bot-process-id
+.ngrok-process-id
 stop.bat
 .reminders.json
 .moderation-warnings.json
@@ -22,3 +23,4 @@ restart.bat
 .quote-board.json
 .counting-state.json
 .trivia-state.json
+ngrok.exe
