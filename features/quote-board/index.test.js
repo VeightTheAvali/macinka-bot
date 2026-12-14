@@ -31,28 +31,30 @@ function setup() {
     author: { id: 'author', username: 'pepa', displayAvatarURL: () => 'https://cdn/avatar.png' },
     attachments: new Map(),
   };
-  const reactionFrom = (userIds, emoji = '⭐', target = message) => ({
+  const reactionFrom = (userIds, emoji = '🔥', target = message) => ({
     emoji: { name: emoji },
     message: target,
     users: { fetch: async () => new Map(userIds.map(id => [id, { id, bot: id === 'bot' }])) },
   });
-  const feature = createQuoteBoardFeature({}, { statePath: path.join(dir, 'state.json'), quotesChannelId: '', threshold: 1 });
+  const feature = createQuoteBoardFeature({}, { statePath: path.join(dir, 'state.json'), quotesChannelId: '', threshold: 3 });
   return { dir, sent, edits, board, message, reactionFrom, feature };
 }
 
-test('posts a starred message to citaty once, then updates the star count', async () => {
+test('posts a message after three fire reactions, then updates the count', async () => {
   const { dir, sent, edits, feature, reactionFrom } = setup();
   try {
     await feature.handleReactionAdd(reactionFrom(['author']));
-    assert.equal(sent.length, 0, "the author's own star doesn't count");
-    await feature.handleReactionAdd(reactionFrom(['author', 'u1']));
+    assert.equal(sent.length, 0, "the author's own fire reaction doesn't count");
+    await feature.handleReactionAdd(reactionFrom(['author', 'u1', 'u2']));
+    assert.equal(sent.length, 0, 'fewer than three fires do not count');
+    await feature.handleReactionAdd(reactionFrom(['author', 'u1', 'u2', 'u3']));
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].content, quoteContent(1, 'general'));
+    assert.equal(sent[0].content, quoteContent(3, 'general'));
     assert.equal(sent[0].embeds[0].data.description, 'nejlepsi citat');
     assert.equal(sent[0].embeds[0].data.author.name, 'pepa');
-    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'bot']));
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3', 'u4', 'bot']));
     assert.equal(sent.length, 1);
-    assert.deepEqual(edits.map(([id, payload]) => [id, payload.content]), [['q1', quoteContent(2, 'general')]]);
+    assert.deepEqual(edits.map(([id, payload]) => [id, payload.content]), [['q1', quoteContent(4, 'general')]]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -62,7 +64,45 @@ test('ignores other emoji and messages in the quotes channel', async () => {
   const { dir, sent, feature, reactionFrom, message, board } = setup();
   try {
     await feature.handleReactionAdd(reactionFrom(['u1'], '😂'));
-    await feature.handleReactionAdd(reactionFrom(['u1'], '⭐', { ...message, channel: board, channelId: 'board' }));
+    await feature.handleReactionAdd(reactionFrom(['u1'], '🔥', { ...message, channel: board, channelId: 'board' }));
+    assert.equal(sent.length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ignores messages from the excluded category and messages containing images', async () => {
+  const { dir, sent, feature, reactionFrom, message } = setup();
+  try {
+    const excludedCategoryMessage = {
+      ...message,
+      channel: { ...message.channel, parentId: '1552611277946495117' },
+    };
+    const attachedImageMessage = {
+      ...message,
+      id: 'm2',
+      attachments: new Map([['image', {
+        contentType: 'image/png',
+        name: 'image.png',
+        url: 'https://cdn.example/image.png',
+      }]]),
+    };
+    const embeddedImageMessage = {
+      ...message,
+      id: 'm3',
+      embeds: [{ image: { url: 'https://cdn.example/image.png' } }],
+    };
+    const linkedImageMessage = {
+      ...message,
+      id: 'm4',
+      content: 'https://cdn.example/image.jpg.',
+    };
+
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', excludedCategoryMessage));
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', attachedImageMessage));
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', embeddedImageMessage));
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', linkedImageMessage));
+
     assert.equal(sent.length, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });

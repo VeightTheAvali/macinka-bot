@@ -34,7 +34,7 @@ export function createHelpFeature(client) {
         { name: '/remind me|channel', value: 'Get a reminder by DM, or post one in a channel, e.g. when: 2h, tomorrow 9:00, 24.12. 18:00. Can repeat daily or weekly.' },
         { name: '/remind list|cancel', value: 'See or cancel your upcoming reminders.' },
         { name: '/stats server|user', value: 'Server activity: who talks most, busiest hours and days, top channels, or one member.' },
-        { name: '\u2b50 Quote board', value: 'React ⭐ to a message to save it to #citaty.' },
+        { name: '🔥 Quote board', value: 'React with 🔥 at least three times to save a text-only message to #citaty.' },
         { name: '/counting', value: 'Counting channel score, record and hall of shame. Count up by one in #counting, never twice in a row.' },
         { name: '/welcome preview', value: 'Admins: preview the welcome card posted when someone joins.' },
         { name: '/hangman start|guess|stop', value: 'Hangman in this channel with Czech or English words. Anyone can guess a letter or the whole word; accents do not matter.' },

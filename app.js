@@ -22,8 +22,8 @@ import { createHangmanFeature } from './features/hangman/index.js';
 import { createTriviaFeature } from './features/trivia/index.js';
 import { createDuelFeature } from './features/duel/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
+import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
-import { getTextChannel } from './lib/discord-channels.js';
 import {
   formatMemoryChangeMessage,
   formatMemoryUsageMessage,
@@ -54,6 +54,16 @@ const client = new Client({
   partials: [Partials.Message, Partials.Reaction, Partials.User],
 });
 
+const originalConsoleError = console.error.bind(console);
+const adminAlerts = createAdminAlerts(client, {
+  channelId: CHANNELS.adminAlerts,
+  logError: (...args) => originalConsoleError(...args),
+});
+console.error = (...args) => {
+  originalConsoleError(...args);
+  adminAlerts.reportError(args);
+};
+
 const weather = createWeatherFeature(client);
 const cityOfDay = createCityOfDayFeature(client);
 const goon = createGoonFeature(client);
@@ -83,8 +93,7 @@ let lastPostedMemory = null;
 async function sendMemoryUsage() {
   const current = process.memoryUsage();
   if (!shouldReportMemory(lastPostedMemory, current, MEMORY_ALERT_MB * 1024 * 1024)) return;
-  const channel = await getTextChannel(client, CHANNELS.memoryUsage, 'Memory usage');
-  await channel.send(lastPostedMemory
+  await adminAlerts.sendMemoryUsage(lastPostedMemory
     ? formatMemoryChangeMessage(lastPostedMemory, current)
     : formatMemoryUsageMessage(current));
   lastPostedMemory = current;
@@ -99,6 +108,7 @@ async function runDailyPosts() {
 client.once(Events.ClientReady, readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   void (async () => {
+    await adminAlerts.markReady();
     await botStatus.initialize().catch(error => {
       console.error('Failed to initialize bot status message:', error);
     });

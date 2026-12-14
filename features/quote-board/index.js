@@ -1,17 +1,35 @@
 import { EmbedBuilder } from 'discord.js';
 import { fileURLToPath } from 'node:url';
-import { CHANNELS, QUOTE_STAR_COUNT } from '../../lib/config.js';
+import { CHANNELS, QUOTE_EXCLUDED_CATEGORY_ID, QUOTE_STAR_COUNT } from '../../lib/config.js';
 import { findFeatureChannel, isFeatureChannel } from '../../lib/find-channel.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 
 const STATE_PATH = fileURLToPath(new URL('../../.quote-board.json', import.meta.url));
-export const STAR = '⭐';
+export const FIRE = '🔥';
 export const QUOTES_CHANNEL_NAME = /^(citaty|citáty|quotes?)$/i;
 const COLOR = 0xFFAC33;
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp)$/i;
+const IMAGE_URL = /\.(?:png|jpe?g|gif|webp)(?:[?#][^\s]*)?(?=$|[\s),.!?])/i;
 
-export function quoteContent(stars, channelId) {
-  return `${STAR} **${stars}** <#${channelId}>`;
+export function quoteContent(fireCount, channelId) {
+  return `${FIRE} **${fireCount}** <#${channelId}>`;
+}
+
+function isExcludedCategory(channel) {
+  return channel?.parentId === QUOTE_EXCLUDED_CATEGORY_ID
+    || channel?.parent?.parentId === QUOTE_EXCLUDED_CATEGORY_ID;
+}
+
+function hasImage(message) {
+  const attachments = [...(message.attachments?.values?.() ?? [])];
+  return attachments.some(file => (
+    file.contentType?.startsWith('image/')
+    || IMAGE_EXTENSION.test(file.name ?? '')
+  )) || message.embeds?.some(embed => (
+    embed.type === 'image'
+    || Boolean(embed.image?.url)
+    || Boolean(embed.thumbnail?.url)
+  )) || IMAGE_URL.test(message.content ?? '');
 }
 
 export function buildQuoteEmbed(message) {
@@ -50,19 +68,24 @@ export function createQuoteBoardFeature(client, {
     return isFeatureChannel(channel, quotesChannelId, QUOTES_CHANNEL_NAME);
   }
 
-  async function countStars(reaction, authorId) {
+  async function countFires(reaction, authorId) {
     const users = await reaction.users.fetch();
     return [...users.values()].filter(user => !user.bot && user.id !== authorId).length;
   }
 
   async function update(reaction) {
     if (reaction.partial) reaction = await reaction.fetch();
-    if (reaction.emoji?.name !== STAR) return;
+    if (reaction.emoji?.name !== FIRE) return;
     let { message } = reaction;
     if (message.partial) message = await message.fetch();
-    if (!message.guild || isQuotesChannel(message.channel)) return;
+    if (
+      !message.guild
+      || isQuotesChannel(message.channel)
+      || isExcludedCategory(message.channel)
+      || hasImage(message)
+    ) return;
 
-    const stars = await countStars(reaction, message.author.id);
+    const fireCount = await countFires(reaction, message.author.id);
     const postedId = state.posted[message.id];
     const quotesChannel = await findFeatureChannel(message.guild, quotesChannelId, QUOTES_CHANNEL_NAME);
     if (!quotesChannel) {
@@ -73,17 +96,17 @@ export function createQuoteBoardFeature(client, {
     if (postedId) {
       const posted = await quotesChannel.messages.fetch(postedId).catch(() => null);
       if (posted) {
-        await posted.edit({ content: quoteContent(stars, message.channelId), allowedMentions: { parse: [] } });
+        await posted.edit({ content: quoteContent(fireCount, message.channelId), allowedMentions: { parse: [] } });
         return;
       }
       // The quote was deleted from the board; a new star can post it again.
       delete state.posted[message.id];
       writeJsonState(statePath, state);
     }
-    if (stars < threshold) return;
+    if (fireCount < threshold) return;
 
     const posted = await quotesChannel.send({
-      content: quoteContent(stars, message.channelId),
+      content: quoteContent(fireCount, message.channelId),
       embeds: [buildQuoteEmbed(message)],
       allowedMentions: { parse: [] },
     });
