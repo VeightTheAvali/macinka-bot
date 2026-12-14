@@ -139,6 +139,31 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
     return sync;
   }
 
+  function getCount(userId) {
+    return counts[userId] || 0;
+  }
+
+  // Moves up to `amount` points from one member to another (used for /duel bets).
+  // Returns how many points were moved.
+  async function transferCount(fromId, toId, amount, guild) {
+    const available = counts[fromId] || 0;
+    const moved = Math.min(amount, available);
+    if (moved <= 0 || fromId === toId) return 0;
+    const updatedCounts = { ...counts, [toId]: (counts[toId] || 0) + moved };
+    if (available === moved) {
+      delete updatedCounts[fromId];
+    } else {
+      updatedCounts[fromId] = available - moved;
+    }
+    saveState(updatedCounts);
+    try {
+      await queueTopGoonerRoleSync(guild);
+    } catch (error) {
+      console.error('Failed to synchronize the top gooner role after a transfer:', error);
+    }
+    return moved;
+  }
+
   async function registerCommands() {
     const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Goon command registration');
     await channel.guild.commands.create(goonCommand.toJSON());
@@ -273,5 +298,5 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
     }
   }
 
-  return { initialize: registerCommands, handleInteraction };
+  return { initialize: registerCommands, handleInteraction, getCount, transferCount };
 }

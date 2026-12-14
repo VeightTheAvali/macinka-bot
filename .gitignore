@@ -19,4 +19,8 @@ stop.bat
 .moderation-warnings.json
 features/twitter/accounts.json
 restart.bat
+.server-stats.json
+.quote-board.json
+.counting-state.json
+.trivia-state.json
 ngrok.exe

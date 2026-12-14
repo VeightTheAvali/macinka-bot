@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { createQuoteBoardFeature, quoteContent } from './index.js';
+
+function setup() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'quotes-'));
+  const sent = [];
+  const edits = [];
+  const board = {
+    id: 'board',
+    name: 'citaty',
+    isTextBased: () => true,
+    send: async payload => {
+      sent.push(payload);
+      return { id: `q${sent.length}` };
+    },
+    messages: { fetch: async id => ({ id, edit: async payload => edits.push([id, payload]) }) },
+  };
+  const general = { id: 'general', name: 'general', isTextBased: () => true, send() {} };
+  const guild = { channels: { cache: { find: predicate => [general, board].find(predicate) } } };
+  const message = {
+    id: 'm1',
+    guild,
+    channel: general,
+    channelId: 'general',
+    url: 'https://discord.com/channels/g/general/m1',
+    content: 'nejlepsi citat',
+    author: { id: 'author', username: 'pepa', displayAvatarURL: () => 'https://cdn/avatar.png' },
+    attachments: new Map(),
+  };
+  const reactionFrom = (userIds, emoji = '⭐', target = message) => ({
+    emoji: { name: emoji },
+    message: target,
+    users: { fetch: async () => new Map(userIds.map(id => [id, { id, bot: id === 'bot' }])) },
+  });
+  const feature = createQuoteBoardFeature({}, { statePath: path.join(dir, 'state.json'), quotesChannelId: '', threshold: 1 });
+  return { dir, sent, edits, board, message, reactionFrom, feature };
+}
+
+test('posts a starred message to citaty once, then updates the star count', async () => {
+  const { dir, sent, edits, feature, reactionFrom } = setup();
+  try {
+    await feature.handleReactionAdd(reactionFrom(['author']));
+    assert.equal(sent.length, 0, "the author's own star doesn't count");
+    await feature.handleReactionAdd(reactionFrom(['author', 'u1']));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].content, quoteContent(1, 'general'));
+    assert.equal(sent[0].embeds[0].data.description, 'nejlepsi citat');
+    assert.equal(sent[0].embeds[0].data.author.name, 'pepa');
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'bot']));
+    assert.equal(sent.length, 1);
+    assert.deepEqual(edits.map(([id, payload]) => [id, payload.content]), [['q1', quoteContent(2, 'general')]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ignores other emoji and messages in the quotes channel', async () => {
+  const { dir, sent, feature, reactionFrom, message, board } = setup();
+  try {
+    await feature.handleReactionAdd(reactionFrom(['u1'], '😂'));
+    await feature.handleReactionAdd(reactionFrom(['u1'], '⭐', { ...message, channel: board, channelId: 'board' }));
+    assert.equal(sent.length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -14,6 +14,13 @@ import { createTwitterFeature } from './features/twitter/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
 import { createBotStatusFeature } from './features/bot-status/index.js';
+import { createQuoteBoardFeature } from './features/quote-board/index.js';
+import { createStatsFeature } from './features/stats/index.js';
+import { createCountingFeature } from './features/counting/index.js';
+import { createWelcomeFeature } from './features/welcome/index.js';
+import { createHangmanFeature } from './features/hangman/index.js';
+import { createTriviaFeature } from './features/trivia/index.js';
+import { createDuelFeature } from './features/duel/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createHealthServer } from './lib/health-server.js';
 import { getTextChannel } from './lib/discord-channels.js';
@@ -41,9 +48,10 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMessageReactions,
   ],
-  // Needed to hear about edits and deletions of messages sent before this run.
-  partials: [Partials.Message],
+  // Needed to hear about edits, deletions and reactions on messages sent before this run.
+  partials: [Partials.Message, Partials.Reaction, Partials.User],
 });
 
 const weather = createWeatherFeature(client);
@@ -60,6 +68,13 @@ const reminders = createRemindersFeature(client);
 const moderation = createModerationFeature(client);
 const githubUpdates = createGithubUpdatesFeature(client);
 const botStatus = createBotStatusFeature(client);
+const stats = createStatsFeature(client);
+const quoteBoard = createQuoteBoardFeature(client);
+const counting = createCountingFeature(client);
+const welcome = createWelcomeFeature(client);
+const hangman = createHangmanFeature(client);
+const trivia = createTriviaFeature(client);
+const duel = createDuelFeature(client, { goon });
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 let shutdownMonitor;
 let shutdownPromise;
@@ -78,6 +93,7 @@ async function sendMemoryUsage() {
 async function runDailyPosts() {
   await weather.checkSchedule();
   await cityOfDay.checkSchedule();
+  await trivia.checkSchedule();
 }
 
 client.once(Events.ClientReady, readyClient => {
@@ -110,6 +126,24 @@ client.once(Events.ClientReady, readyClient => {
     });
     void moderation.initialize().catch(error => {
       console.error('Failed to initialize moderation commands:', error);
+    });
+    void stats.initialize().catch(error => {
+      console.error('Failed to initialize stats command:', error);
+    });
+    void counting.initialize().catch(error => {
+      console.error('Failed to initialize counting command:', error);
+    });
+    void welcome.initialize().catch(error => {
+      console.error('Failed to initialize welcome command:', error);
+    });
+    void hangman.initialize().catch(error => {
+      console.error('Failed to initialize hangman command:', error);
+    });
+    void trivia.initialize().catch(error => {
+      console.error('Failed to initialize trivia command:', error);
+    });
+    void duel.initialize().catch(error => {
+      console.error('Failed to initialize duel command:', error);
     });
     twitter.initialize();
     githubUpdates.initialize();
@@ -145,6 +179,19 @@ client.on(Events.InteractionCreate, cookie.handleInteraction);
 client.on(Events.InteractionCreate, currency.handleInteraction);
 client.on(Events.InteractionCreate, reminders.handleInteraction);
 client.on(Events.InteractionCreate, moderation.handleInteraction);
+client.on(Events.MessageCreate, stats.handleMessageCreate);
+client.on(Events.InteractionCreate, stats.handleInteraction);
+client.on(Events.MessageReactionAdd, quoteBoard.handleReactionAdd);
+client.on(Events.MessageReactionRemove, quoteBoard.handleReactionRemove);
+client.on(Events.MessageCreate, counting.handleMessageCreate);
+client.on(Events.InteractionCreate, counting.handleInteraction);
+client.on(Events.InteractionCreate, welcome.handleInteraction);
+client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
+client.on(Events.InteractionCreate, hangman.handleInteraction);
+client.on(Events.InteractionCreate, trivia.handleInteraction);
+client.on(Events.InteractionCreate, interaction => {
+  void duel.handleInteraction(interaction);
+});
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);
@@ -194,6 +241,11 @@ async function stopBot() {
 
   shutdownPromise = (async () => {
     if (shutdownMonitor) clearInterval(shutdownMonitor);
+    try {
+      stats.flush();
+    } catch (error) {
+      console.error('Failed to save server stats before shutdown:', error);
+    }
     try {
       await botStatus.stop();
     } catch (error) {
