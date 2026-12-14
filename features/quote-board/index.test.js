@@ -71,7 +71,7 @@ test('ignores other emoji and messages in the quotes channel', async () => {
   }
 });
 
-test('ignores messages from the excluded category and messages containing images', async () => {
+test('only accepts plain text outside the excluded category', async () => {
   const { dir, sent, feature, reactionFrom, message } = setup();
   try {
     const excludedCategoryMessage = {
@@ -97,11 +97,39 @@ test('ignores messages from the excluded category and messages containing images
       id: 'm4',
       content: 'https://cdn.example/image.jpg.',
     };
+    const videoMessage = {
+      ...message,
+      id: 'm5',
+      attachments: new Map([['video', {
+        contentType: 'video/mp4',
+        name: 'clip.mp4',
+        url: 'https://cdn.example/clip.mp4',
+      }]]),
+    };
+    const fileMessage = {
+      ...message,
+      id: 'm6',
+      attachments: new Map([['file', {
+        contentType: 'application/pdf',
+        name: 'document.pdf',
+        url: 'https://cdn.example/document.pdf',
+      }]]),
+    };
+    const embeddedVideoMessage = {
+      ...message,
+      id: 'm7',
+      embeds: [{ video: { url: 'https://cdn.example/clip.mp4' } }],
+    };
+    const emptyMessage = { ...message, id: 'm8', content: '   ' };
 
     await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', excludedCategoryMessage));
     await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', attachedImageMessage));
     await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', embeddedImageMessage));
     await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', linkedImageMessage));
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', videoMessage));
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', fileMessage));
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', embeddedVideoMessage));
+    await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', emptyMessage));
 
     assert.equal(sent.length, 0);
   } finally {

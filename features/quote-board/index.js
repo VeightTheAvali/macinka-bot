@@ -8,8 +8,7 @@ const STATE_PATH = fileURLToPath(new URL('../../.quote-board.json', import.meta.
 export const FIRE = '🔥';
 export const QUOTES_CHANNEL_NAME = /^(citaty|citáty|quotes?)$/i;
 const COLOR = 0xFFAC33;
-const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp)$/i;
-const IMAGE_URL = /\.(?:png|jpe?g|gif|webp)(?:[?#][^\s]*)?(?=$|[\s),.!?])/i;
+const MEDIA_URL = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|mp4|m4v|mov|webm|mkv|avi|mp3|wav|ogg|flac|m4a|opus)(?:[?#][^\s]*)?(?=$|[\s),.!?])/i;
 
 export function quoteContent(fireCount, channelId) {
   return `${FIRE} **${fireCount}** <#${channelId}>`;
@@ -20,16 +19,14 @@ function isExcludedCategory(channel) {
     || channel?.parent?.parentId === QUOTE_EXCLUDED_CATEGORY_ID;
 }
 
-function hasImage(message) {
-  const attachments = [...(message.attachments?.values?.() ?? [])];
-  return attachments.some(file => (
-    file.contentType?.startsWith('image/')
-    || IMAGE_EXTENSION.test(file.name ?? '')
-  )) || message.embeds?.some(embed => (
-    embed.type === 'image'
-    || Boolean(embed.image?.url)
-    || Boolean(embed.thumbnail?.url)
-  )) || IMAGE_URL.test(message.content ?? '');
+function isTextOnlyMessage(message) {
+  return typeof message.content === 'string'
+    && message.content.trim().length > 0
+    && (message.attachments?.size ?? 0) === 0
+    && (message.embeds?.length ?? 0) === 0
+    && (message.stickers?.size ?? 0) === 0
+    && !message.poll
+    && !MEDIA_URL.test(message.content);
 }
 
 export function buildQuoteEmbed(message) {
@@ -42,16 +39,6 @@ export function buildQuoteEmbed(message) {
   const text = message.content?.trim();
   if (text) embed.setDescription(text.length > 4000 ? `${text.slice(0, 3997)}...` : text);
 
-  const attachments = [...(message.attachments?.values?.() ?? [])];
-  const image = attachments.find(file => file.contentType?.startsWith('image/') || IMAGE_EXTENSION.test(file.name ?? ''));
-  if (image) embed.setImage(image.url);
-  const others = attachments.filter(file => file !== image);
-  if (others.length) {
-    embed.addFields({ name: 'Attachments', value: others.slice(0, 5).map(file => `[${file.name}](${file.url})`).join('\n') });
-  }
-  if (!text && !image && !others.length && message.embeds?.[0]?.description) {
-    embed.setDescription(message.embeds[0].description.slice(0, 4000));
-  }
   return embed;
 }
 
@@ -82,7 +69,7 @@ export function createQuoteBoardFeature(client, {
       !message.guild
       || isQuotesChannel(message.channel)
       || isExcludedCategory(message.channel)
-      || hasImage(message)
+      || !isTextOnlyMessage(message)
     ) return;
 
     const fireCount = await countFires(reaction, message.author.id);
