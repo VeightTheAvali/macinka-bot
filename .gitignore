@@ -18,3 +18,4 @@ stop.bat
 .moderation-warnings.json
 features/twitter/accounts.json
 restart.bat
+ngrok.exe

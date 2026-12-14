@@ -7,8 +7,6 @@ import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 
 const STATE_PATH = fileURLToPath(new URL('../../.github-updates-state.json', import.meta.url));
 const DEFAULT_REPO = 'VeightTheAvali/macinka-bot';
-const DEFAULT_POLL_SECONDS = 30;
-const MIN_POLL_MS = 10_000;
 const MAX_COMMITS_SHOWN = 10;
 // Used when CHANNELS.botUpdates is empty: the first text channel whose name looks like "bot-updates".
 const CHANNEL_NAME_PATTERN = /bot[\s_-]*updates?/i;
@@ -79,13 +77,12 @@ export function verifyWebhookSignature(secret, body, signature) {
  *   head rewritten    -> post a force-push with the commits since the common ancestor
  *   branch gone       -> forget it
  * A head is only saved after its message was sent, so nothing is skipped or posted twice.
- * Polling runs every GITHUB_POLL_SECONDS (default 30). With a GitHub webhook pointing at
- * /github-webhook on the health server, a push is picked up within a second.
+ * The initial check records the current heads without posting old pushes. Later checks are
+ * triggered only by verified GitHub push webhooks sent to /github-webhook.
  */
 export function createGithubUpdatesFeature(client, {
   token = process.env.GITHUB_TOKEN,
   repo = process.env.GITHUB_REPO || DEFAULT_REPO,
-  pollSeconds = Number(process.env.GITHUB_POLL_SECONDS) || DEFAULT_POLL_SECONDS,
   webhookSecret = process.env.GITHUB_WEBHOOK_SECRET,
   statePath = STATE_PATH,
   fetchImpl = fetch,
@@ -93,12 +90,10 @@ export function createGithubUpdatesFeature(client, {
   const saved = readJsonState(statePath) || {};
   // Older versions stored { lastEventId }; that state is replaced by branch heads.
   const state = { branches: saved.branches || {}, defaultBranch: saved.defaultBranch };
-  const pollMs = Math.max(MIN_POLL_MS, pollSeconds * 1000);
   let etag;
   let lastError;
   let running;
   let again = false;
-  let timer;
 
   function save() {
     writeJsonState(statePath, state);
@@ -226,10 +221,10 @@ export function createGithubUpdatesFeature(client, {
         again = false;
         try {
           await checkOnce();
-          if (lastError) console.log('GitHub updates polling recovered.');
+          if (lastError) console.log('GitHub updates check recovered.');
           lastError = undefined;
         } catch (error) {
-          if (lastError !== error.message) console.error('GitHub updates polling failed:', error);
+          if (lastError !== error.message) console.error('GitHub updates check failed:', error);
           lastError = error.message;
         }
       } while (again);
@@ -239,16 +234,8 @@ export function createGithubUpdatesFeature(client, {
     return running;
   }
 
-  function scheduleNext() {
-    timer = setTimeout(async () => {
-      await poll();
-      scheduleNext();
-    }, pollMs);
-    timer.unref?.();
-  }
-
   // For the health server: GitHub calls POST /github-webhook on every push.
-  // Returns an HTTP status code. Without GITHUB_WEBHOOK_SECRET, webhooks are turned off.
+  // Returns an HTTP status code. A push triggers a check; no periodic polling is scheduled.
   function handleWebhook({ body, signature, event }) {
     if (!webhookSecret || !token) return 404;
     if (!verifyWebhookSignature(webhookSecret, body, signature)) return 401;
@@ -261,7 +248,11 @@ export function createGithubUpdatesFeature(client, {
       console.log('GITHUB_TOKEN is not set; skipping GitHub commit updates.');
       return;
     }
-    void poll().then(scheduleNext);
+    if (!webhookSecret) {
+      console.error('GITHUB_WEBHOOK_SECRET is not set; GitHub commit updates require a configured webhook.');
+      return;
+    }
+    return poll();
   }
 
   return { initialize, poll, handleWebhook };
