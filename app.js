@@ -14,6 +14,7 @@ import { createTwitterFeature } from './features/twitter/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
 import { createBotStatusFeature } from './features/bot-status/index.js';
+import { createStatsFeature } from './features/stats/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createHealthServer } from './lib/health-server.js';
 import { getTextChannel } from './lib/discord-channels.js';
@@ -60,6 +61,7 @@ const reminders = createRemindersFeature(client);
 const moderation = createModerationFeature(client);
 const githubUpdates = createGithubUpdatesFeature(client);
 const botStatus = createBotStatusFeature(client);
+const stats = createStatsFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 let shutdownMonitor;
 let shutdownPromise;
@@ -111,6 +113,9 @@ client.once(Events.ClientReady, readyClient => {
     void moderation.initialize().catch(error => {
       console.error('Failed to initialize moderation commands:', error);
     });
+    void stats.initialize().catch(error => {
+      console.error('Failed to initialize stats command:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore();
@@ -145,6 +150,8 @@ client.on(Events.InteractionCreate, cookie.handleInteraction);
 client.on(Events.InteractionCreate, currency.handleInteraction);
 client.on(Events.InteractionCreate, reminders.handleInteraction);
 client.on(Events.InteractionCreate, moderation.handleInteraction);
+client.on(Events.MessageCreate, stats.handleMessageCreate);
+client.on(Events.InteractionCreate, stats.handleInteraction);
 
 client.on(Events.Error, error => {
   console.error('Discord client error:', error);
@@ -194,6 +201,11 @@ async function stopBot() {
 
   shutdownPromise = (async () => {
     if (shutdownMonitor) clearInterval(shutdownMonitor);
+    try {
+      stats.flush();
+    } catch (error) {
+      console.error('Failed to save server stats before shutdown:', error);
+    }
     try {
       await botStatus.stop();
     } catch (error) {
