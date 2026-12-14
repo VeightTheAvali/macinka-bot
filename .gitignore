@@ -24,3 +24,6 @@ restart.bat
 .counting-state.json
 .trivia-state.json
 ngrok.exe
+start_bot.bat
+features/furdle/names.json
+.furdle-name-history.json

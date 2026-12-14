@@ -7,17 +7,24 @@ import { UPLOAD_PROMPT_MARKER, createFurdleFeature } from './index.js';
 
 function setup(names = ['Roxy', 'Zip']) {
   const namesPath = join(mkdtempSync(join(tmpdir(), 'furdle-')), 'names.json');
+  const snapshotsPath = join(dirname(namesPath), 'snapshots.json');
   writeFileSync(namesPath, JSON.stringify(names));
   const client = { user: { id: 'bot' } };
   const fetchImpl = async () => ({ ok: true, text: async () => 'Kibbit\nroxy\nAkira Gold\nKibbit\n' });
-  const feature = createFurdleFeature(client, { namesPath, fetchImpl, dailyPath: join(dirname(namesPath), 'daily.json') });
-  return { feature, namesPath };
+  const feature = createFurdleFeature(client, {
+    namesPath,
+    snapshotsPath,
+    fetchImpl,
+    dailyPath: join(dirname(namesPath), 'daily.json'),
+    now: () => new Date('2026-12-15T00:00:00.000Z'),
+  });
+  return { feature, namesPath, snapshotsPath };
 }
 
 function uploadMessage({ promptContent = `${UPLOAD_PROMPT_MARKER}\nReply...`, authorId = 'bot', fileName = 'names.txt' } = {}) {
   const replies = [];
   const message = {
-    author: { bot: false, tag: 'user#0' },
+    author: { id: 'uploader', bot: false, tag: 'user#0' },
     reference: { messageId: 'prompt' },
     attachments: new Map([['1', { name: fileName, size: 50, url: 'https://cdn.example/names.txt' }]]),
     fetchReference: async () => ({ author: { id: authorId }, content: promptContent }),
@@ -59,12 +66,85 @@ test('/furdle add with names adds them', async () => {
     isChatInputCommand: () => true,
     commandName: 'furdle',
     user: { id: '1', tag: 'user#0' },
-    options: { getSubcommand: () => 'add', getString: () => 'Nova, zip, Dolfy' },
+    options: { getSubcommand: () => 'add', getSubcommandGroup: () => null, getString: () => 'Nova, zip, Dolfy' },
     reply: async payload => { reply = payload; },
   });
   await settle();
   assert.deepEqual(JSON.parse(readFileSync(namesPath, 'utf8')), ['Roxy', 'Zip', 'Nova', 'Dolfy']);
   assert.match(reply.content, /Added \*\*2\*\* names/);
+});
+
+function dispatchFurdle(feature, {
+  subcommand,
+  group = null,
+  userId = 'moderator',
+  canManage = true,
+  names,
+  snapshotId,
+} = {}) {
+  return new Promise(resolve => {
+    feature.handleInteraction({
+      isChatInputCommand: () => true,
+      commandName: 'furdle',
+      user: { id: userId, tag: `${userId}#0` },
+      memberPermissions: { has: () => canManage },
+      options: {
+        getSubcommand: () => subcommand,
+        getSubcommandGroup: () => group,
+        getString: () => names,
+        getInteger: () => snapshotId,
+      },
+      reply: async payload => resolve(payload),
+    });
+  });
+}
+
+test('snapshots every add with attribution and lets moderators list and restore', async () => {
+  const { feature, namesPath, snapshotsPath } = setup();
+  await dispatchFurdle(feature, { subcommand: 'add', userId: 'adder', names: 'Nova' });
+  await dispatchFurdle(feature, { subcommand: 'add', userId: 'duplicate-adder', names: 'Roxy' });
+
+  const history = JSON.parse(readFileSync(snapshotsPath, 'utf8'));
+  assert.equal(history.snapshots.length, 2);
+  assert.deepEqual(history.snapshots[0].names, ['Roxy', 'Zip']);
+  assert.deepEqual(history.snapshots[0].addedNames, ['Nova']);
+  assert.equal(history.snapshots[0].actorId, 'adder');
+  assert.deepEqual(history.snapshots[1].addedNames, []);
+
+  const denied = await dispatchFurdle(feature, { subcommand: 'list', group: 'snapshot', canManage: false });
+  assert.match(denied.content, /Manage Messages permission/);
+
+  const listed = await dispatchFurdle(feature, { subcommand: 'list', group: 'snapshot' });
+  assert.match(listed.content, /<@adder>/);
+  assert.match(listed.content, /Nova/);
+
+  const saved = await dispatchFurdle(feature, { subcommand: 'save', group: 'snapshot' });
+  assert.match(saved.content, /snapshot \*\*#3\*\*/);
+
+  const restored = await dispatchFurdle(feature, {
+    subcommand: 'restore',
+    group: 'snapshot',
+    snapshotId: 1,
+  });
+  assert.match(restored.content, /Restored snapshot \*\*#1\*\*/);
+  assert.deepEqual(JSON.parse(readFileSync(namesPath, 'utf8')), ['Roxy', 'Zip']);
+
+  const afterRestore = JSON.parse(readFileSync(snapshotsPath, 'utf8'));
+  assert.equal(afterRestore.snapshots.at(-1).action, 'restore');
+  assert.equal(afterRestore.snapshots.at(-1).targetId, 1);
+  assert.deepEqual(afterRestore.snapshots.at(-1).names, ['Roxy', 'Zip', 'Nova']);
+});
+
+test('keeps only the latest 20 Furdle name snapshots', async () => {
+  const { feature, snapshotsPath } = setup();
+  for (let index = 0; index < 21; index += 1) {
+    await feature.addNames([`TestName${String(index).padStart(2, '0')}`], { id: `user-${index}`, tag: `user-${index}` });
+  }
+
+  const history = JSON.parse(readFileSync(snapshotsPath, 'utf8'));
+  assert.equal(history.snapshots.length, 20);
+  assert.equal(history.snapshots[0].id, 2);
+  assert.equal(history.snapshots.at(-1).id, 21);
 });
 
 function play(feature, userId, subcommand, name) {
@@ -73,7 +153,7 @@ function play(feature, userId, subcommand, name) {
       isChatInputCommand: () => true,
       commandName: 'furdle',
       user: { id: userId, tag: 'user#0' },
-      options: { getSubcommand: () => subcommand, getString: () => name },
+      options: { getSubcommand: () => subcommand, getSubcommandGroup: () => null, getString: () => name },
       reply: async payload => resolve(payload),
       followUp: async () => {},
     });
