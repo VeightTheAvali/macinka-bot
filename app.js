@@ -23,6 +23,7 @@ import { createTriviaFeature } from './features/trivia/index.js';
 import { createDuelFeature } from './features/duel/index.js';
 import { createBirthdayFeature } from './features/birthday/index.js';
 import { createRestrictedAccessFeature } from './features/restricted-access/index.js';
+import { createStickyFeature } from './features/sticky/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
@@ -89,6 +90,7 @@ const trivia = createTriviaFeature(client);
 const duel = createDuelFeature(client, { goon });
 const birthday = createBirthdayFeature(client);
 const restrictedAccess = createRestrictedAccessFeature(client);
+const sticky = createStickyFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -114,6 +116,7 @@ const interactionHandlers = [
   },
   birthday.handleInteraction,
   restrictedAccess.handleInteraction,
+  sticky.handleInteraction,
 ];
 let shutdownMonitor;
 let shutdownPromise;
@@ -193,6 +196,9 @@ client.once(Events.ClientReady, readyClient => {
     void restrictedAccess.initialize().catch(error => {
       console.error('Failed to initialize restricted access:', error);
     });
+    void sticky.initialize().catch(error => {
+      console.error('Failed to initialize sticky messages:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore();
@@ -211,6 +217,11 @@ client.once(Events.ClientReady, readyClient => {
 
 client.on(Events.MessageCreate, wordle.handleMessageCreate);
 client.on(Events.MessageCreate, furdle.handleMessageCreate);
+client.on(Events.MessageCreate, message => {
+  void sticky.handleMessageCreate(message).catch(error => {
+    console.error('Failed to refresh a sticky message:', error);
+  });
+});
 client.on(Events.MessageCreate, message => {
   void botStatus.handleMessageCreate(message).catch(error => {
     console.error('Failed to keep the bot status at the bottom of its channel:', error);

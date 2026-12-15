@@ -57,6 +57,8 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/birthday remove` | Removes your saved birthday. | Everyone |
 | `/birthday list` | Shows the next 20 community birthdays. | Everyone |
 | `/nsfw-irl request` | Requests restricted-channel access; the owner or a configured moderator must approve it. | Everyone |
+| `/sticky set` | Creates or replaces a Markdown sticky message for a channel and duration. | Manage Messages or server owner |
+| `/sticky remove` | Removes a channel's sticky message. | Manage Messages or server owner |
 
 ## Automatic features
 
@@ -70,6 +72,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
 - **Birthdays:** Announce each saved birthday once per member-local year. An optional birthday role is removed after the member's local birthday ends.
 - **Restricted access:** Members request access with the configured command; the owner or configured moderator role can approve or deny from the private request channel. Decisions are recorded, and the bot configures the gated channel's access-role and moderator overwrites.
+- **Sticky messages:** Moderators or the owner can set a Markdown message for a channel; it is reposted after each human message and removed when its configured duration expires.
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
 - **Server activity:** Count messages by member, hour, weekday, and channel.
 - **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
@@ -214,6 +217,7 @@ Runtime state is stored as local JSON files in the project root. Back these up i
 | `.quote-board.json` | Messages saved to the quote board and their reaction counts. |
 | `.reminders.json` | Scheduled reminders and repeat settings. |
 | `.server-stats.json` | Per-member and per-channel activity totals. |
+| `.sticky-messages.json` | Sticky message content, channel, and expiration time. |
 | `.trivia-state.json` | Trivia rounds, answers, scores, and streaks. |
 | `.twitter-posts-state.json` | Last-seen post IDs for configured X accounts. |
 | `.weather-message.json` | Weather message ID and date for hourly updates. |
