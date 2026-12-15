@@ -136,3 +136,21 @@ test('retries a transient FxEmbed 404 once before initializing account tracking'
     assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')), { example: 'post-1' });
   });
 });
+
+test('retries transient FxEmbed 500 responses before reporting an unavailable timeline', async () => {
+  await withTempFiles(['Example'], async ({ accountsPath, statePath }) => {
+    let attempts = 0;
+    const feature = createTwitterFeature({}, {
+      accountsPath,
+      statePath,
+      fetchImpl: async () => {
+        attempts += 1;
+        return { ok: false, status: 500 };
+      },
+    });
+
+    await feature.poll();
+
+    assert.equal(attempts, 2);
+  });
+});

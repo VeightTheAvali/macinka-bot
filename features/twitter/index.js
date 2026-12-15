@@ -7,7 +7,14 @@ import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 const ACCOUNTS_PATH = fileURLToPath(new URL('./accounts.json', import.meta.url));
 const STATE_PATH = fileURLToPath(new URL('../../.twitter-posts-state.json', import.meta.url));
 const POLL_INTERVAL_MS = 3 * 60 * 1000;
-const FXEMBED_404_RETRY_DELAY_MS = 1_000;
+const FXEMBED_RETRY_DELAY_MS = 1_000;
+const FXEMBED_TRANSIENT_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+
+function createFxEmbedPollError(message) {
+  const error = new Error(message);
+  error.isFxEmbedPollError = true;
+  return error;
+}
 
 export function parseTwitterTimeline(payload, account) {
   if (!Array.isArray(payload?.results)) {
@@ -87,20 +94,29 @@ export function createTwitterFeature(client, {
   async function fetchAccountFeed(account) {
     const url = `https://api.fxtwitter.com/2/profile/${encodeURIComponent(account)}/statuses?count=20&with_replies=1&since=0`;
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await fetchImpl(url, {
-        headers: { 'User-Agent': 'macinka-bot/1.0' },
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (response.ok) {
-        return parseTwitterTimeline(await response.json(), account);
+      try {
+        const response = await fetchImpl(url, {
+          headers: { 'User-Agent': 'macinka-bot/1.0' },
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (response.ok) {
+          return parseTwitterTimeline(await response.json(), account);
+        }
+        if (FXEMBED_TRANSIENT_STATUSES.has(response.status) && attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, FXEMBED_RETRY_DELAY_MS));
+          continue;
+        }
+        throw createFxEmbedPollError(`FxEmbed could not retrieve a timeline for @${account} (HTTP ${response.status}); its upstream may be temporarily unable to serve this profile.`);
+      } catch (error) {
+        if (error.isFxEmbedPollError) throw error;
+        if (attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, FXEMBED_RETRY_DELAY_MS));
+          continue;
+        }
+        throw createFxEmbedPollError(`FxEmbed could not retrieve a timeline for @${account} (${error.name}: ${error.message}); its upstream may be temporarily unable to serve this profile.`);
       }
-      if (response.status === 404 && attempt === 0) {
-        await new Promise(resolve => setTimeout(resolve, FXEMBED_404_RETRY_DELAY_MS));
-        continue;
-      }
-      throw new Error(`FxEmbed could not retrieve a timeline for @${account} (HTTP ${response.status}); its upstream may be temporarily unable to serve this profile.`);
     }
-    throw new Error(`FxEmbed could not retrieve a timeline for @${account} after retrying HTTP 404.`);
+    throw createFxEmbedPollError(`FxEmbed could not retrieve a timeline for @${account} after retrying a transient upstream failure.`);
   }
 
   async function pollAccount(account) {
@@ -151,7 +167,11 @@ export function createTwitterFeature(client, {
           }
         } catch (error) {
           if (lastErrorByAccount.get(account) !== error.message) {
-            console.error(`Failed to poll X posts for @${account}:`, error);
+            if (error.isFxEmbedPollError) {
+              console.warn(`X post polling unavailable for @${account}:`, error.message);
+            } else {
+              console.error(`Failed to poll X posts for @${account}:`, error);
+            }
             lastErrorByAccount.set(account, error.message);
           }
         }
