@@ -1,104 +1,208 @@
-# Discord bot
+# Macinka Bot
 
-A Node.js Discord bot with scheduled weather updates, a daily city spotlight, Wordle statistics, and process memory reporting. Its channel IDs and role name are configured in `lib/config.js`; update them to match the Discord server where the bot will run. The project currently uses one shared set of channel IDs, rather than separate per-server settings.
+Macinka is a multi-purpose Discord bot for community servers, with games, moderation, reminders, and automatic server updates.
 
-## Features
+## Commands
 
-- **Weather:** Posts a daily forecast as an embed and updates that message hourly with current conditions. Locations are listed in `features/weather/cities.json`; each forecast includes temperature, feels-like temperature, humidity, wind, today's high and low, conditions, precipitation chance, UV index, sunrise, and sunset.
-- **City of the Day:** Selects a populated place from a GeoNames-backed dataset and posts a Wikipedia summary with source attribution.
-- **Wordle stats:** Reads daily result summaries, maintains a pinned statistics board, and provides `/mystats` and `/devstats`.
-- **Goon counter:** `/goon use` increments your persistent personal count and records a UTC timestamp for each use. Members with **Manage Messages** can use `/goon reset`, `/goon decrease`, `/goon increase`, and `/goon set` to change another member's count; these adjustments do not add usage timestamps. `/leaderboard` displays the top ten counts, and the current #1 receives the configured top-gooner role.
-- **Help:** `/help` shows the available bot commands in a private reply.
-- **Furdle:** Wordle with fursuiter names. Every day has one name, the same for everyone, picked from `features/furdle/names.json` and never the same as the day before. The date, the name and every player's guesses are saved in `.furdle-daily.json`, so a restart changes nothing. `/furdle start` opens (or continues) today's game, `/furdle guess` checks a guess (6 tries, same length as the name) and `/furdle giveup` reveals it; each player gets one game per day. The board and a QWERTY keyboard showing which letters are left are private to each player; the finished result grid is posted publicly without the name. Anyone can add names with `/furdle add names:Rexy, Nova`, or run `/furdle add` with no names and reply to the bot's message with a `.txt` file (one name per line). Duplicates are skipped, ignoring case, spaces and symbols. Every add records the previous list, who added names, when, and which names were added; the latest 20 snapshots are kept in `.furdle-name-history.json`. Moderators with **Manage Messages** can use `/furdle snapshot save`, `/furdle snapshot list`, and `/furdle snapshot restore id:<id>`; restoring also saves the current list for rollback. Direct edits to `names.json` are not recorded in this history. Names may contain spaces and `_ / . ' -`, which are ignored when guessing (`Nyx_Bikerfox` is guessed as `NYXBIKERFOX`); each needs 2-16 letters or digits. New names apply to the next game without a restart.
-- **X posts:** Polls FxEmbed's no-key profile timeline API for accounts in `features/twitter/accounts.json` and posts new links with `fixupx.com` previews. This third-party service may be rate-limited or unavailable.
-- **File converter:** `/convert file` converts an attachment to another format: video (mp4, webm, mov, mkv, avi), audio (mp3, wav, ogg, flac, m4a, opus; audio can also be pulled out of a video), images (png, jpg, webp, bmp, tiff, ico) and GIF (from a video's first 15 seconds, or from an image). Converting a video or GIF to an image uses its first frame; GIFs can also become videos or animated WebP. `/convert gif` turns up to 10 images into an animated GIF, with optional `seconds` per image and maximum `size`. Files up to 50 MB are accepted; the result must fit the server's upload limit (10 MB without boosts). Conversions run one at a time using ffmpeg from the `ffmpeg-static` package (installed by `npm install`); set `FFMPEG_PATH` in `.env` to use another ffmpeg.
-- **Fortune cookie:** `/cookie` opens a fortune cookie: a random fortune from `features/cookie/fortunes.json` plus six lucky numbers. The same fortune doesn't come back until 30 others were drawn. Add or edit fortunes in the JSON array; changes apply without a restart.
-- **Currency exchange:** `/currency amount:100 from:EUR to:CZK` converts money between about 30 currencies using the European Central Bank reference rates from the free [Frankfurter](https://frankfurter.dev) API (no key needed; rates update once per working day and are cached for an hour). Both currency fields suggest matches as you type and also accept symbols and names such as `€`, `Kč` or `dollar`.
-- **Reminders:** `/remind me` sends you a DM (or pings you in the channel if your DMs are closed) and `/remind channel` posts in a channel (the current one by default) about a task, event or deadline. `when` accepts `10m`, `in 2 hours 30 min`, `18:30`, `6pm`, `tomorrow 9:00`, `friday 17:00`, `24.12. 18:00`, `24.12.2026` or `2027-01-05 8:00` (times in `WEATHER_TIMEZONE`, date without a time means 9:00), up to a year ahead, and `repeat` can be every day or every week. `/remind list` shows your reminders and `/remind cancel` removes one (members with Manage Messages can cancel anyone's). Each member can have 25. Reminders are saved in `.reminders.json`, so they survive restarts; ones that came due while the bot was offline are sent on startup and marked late.
-- **Moderation:** `/ban` (optionally deleting the last hour, day or week of messages), `/unban` (by user ID), `/kick`, `/timeout` (e.g. `10m`, `2h30m`, `1d`, up to 28 days) and `/untimeout`, `/warn`, `/warnings` and `/unwarn` (warnings are saved in `.moderation-warnings.json` and sent to the member by DM), `/purge` (bulk delete up to 100 recent messages, optionally only from one member; pinned messages and messages older than 14 days are kept), `/slowmode` and `/lock` / `/unlock` (stop `@everyone` from sending messages in a channel). Each command is only visible to members with the matching Discord permission (Ban Members, Kick Members, Timeout Members, Manage Messages or Manage Channels; server admins can change this under Server Settings > Integrations). Moderators can't act on members whose highest role is as high as theirs, and the bot's own role must be above the member's. Banned, kicked, timed-out and warned members get a DM with the reason. Every action is posted to the mod log channel (`CHANNELS.modLog`, or the first channel named like `mod-log`), and the reason also goes to Discord's audit log. Replies are private to the moderator.
-- **Server stats:** Counts every message people send in the server (not bots), by member, hour, weekday and channel, plus a daily total for the last 30 days. `/stats server` shows who talks most, the busiest hours as a chart, the busiest weekdays, the last 7 days and the top channels; `/stats user` shows one member's count, rank and most active hours. Counting starts when the feature is first run; older messages are not read. Hours use `WEATHER_TIMEZONE`.
-- **Quote board:** React with 🔥 at least three times to a plain text message and the bot saves it to the quotes channel (`CHANNELS.quotes`, or the first channel named `citaty`). The author's own reactions and bot reactions don't count. `QUOTE_STAR_COUNT` (default `3`, minimum `3`) sets the threshold. Messages in category `1552611277946495117` and messages with attachments, embeds, stickers, polls or media links are ignored. Later reactions (and removed ones) update the count on the saved quote; each message is saved once.
-- **Counting:** In the counting channel (`CHANNELS.counting`, or the first channel named `counting` or `pocitani`) members count up together: each message that starts with a number must be the next one, and nobody may count twice in a row. Correct counts get ✅ (💯 every hundred, 🏆 for a new record every tenth number); a wrong number or a double turn gets ❌, a random roast from `features/counting/roasts.json` (or `roasts-double.json`) and resets the count to 0. Messages without a number at the start are ignored. `/counting` shows the current number, the record, the top counters and the hall of shame. Roasts can be edited without a restart.
-- **Welcome cards:** When someone joins, the bot posts a picture card with their avatar, name and member number (`VÍTEJ / WELCOME`, `Member #N of <server>`) and pings them. It posts in `CHANNELS.welcome`, or the server's system channel (Server Settings > Overview), or the first channel named like `welcome` or `vitejte`. The card is drawn with `@napi-rs/canvas` (installed by `npm install`); without it the bot posts a plain embed instead. Members with Manage Server can try it with `/welcome preview`.
-- **Hangman:** `/hangman start` picks a random Czech (default) or English word from `features/hangman/words-cs.json` / `words-en.json` and starts a game in that channel; one game per channel. Anyone can `/hangman guess` a letter or the whole word, and six wrong guesses lose. Accents are ignored, so guessing `c` also reveals `č`. `/hangman stop` gives up and shows the word. Games live in memory and end on restart; word lists can be edited without a restart.
-- **Daily trivia:** Every day at `TRIVIA_POST_TIME` (default `12:00`, in `WEATHER_TIMEZONE`) the bot posts a multiple-choice question with four answer buttons in the trivia channel (`CHANNELS.trivia`, or the first channel named `trivia` or `kviz`, else the Wordle stats channel). Questions come from the free [Open Trivia DB](https://opentdb.com) (English, no key needed); if it can't be reached, one from `features/trivia/questions.json` is used. Everyone gets one try; a right answer earns 1, 2 or 3 points by difficulty, plus 1 for the first right answer, and right answers on consecutive days build a streak. Replies are private, and the next day's post reveals the answer and who got it first. `/trivia today` shows the question privately, `/trivia leaderboard` the top ten, and members with Manage Messages can post a fresh question right away with `/trivia new`.
-- **Duels:** `/duel opponent:@someone` challenges a member to rock paper scissors (default) or a coin flip, with an optional `bet` of goon points. Both players need enough points. The opponent accepts or declines with buttons; in rock paper scissors both pick secretly with buttons and the moves are revealed together (a tie moves nothing). The loser pays the bet to the winner from their goon count, and the top-gooner role follows the new leader. Challenges and picks expire after 2 minutes.
-- **GitHub updates:** Posts GitHub pushes to the bot-updates channel: who pushed, the branch, and each new commit (with its author when someone else wrote it). The bot remembers the latest commit of every branch in `.github-updates-state.json`. It checks once at startup, then checks only when a signed GitHub `push` webhook arrives; there is no scheduled polling fallback. Force pushes are marked, new branches show their own commits and deleted branches are ignored. Requires `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET` in `.env`. Configure a webhook in the repository's **Settings > Webhooks** with content type `application/json`, the `push` event, the same secret, and a publicly reachable HTTPS payload URL ending in `/github-webhook` (the bot listens on `PORT`, default `3000`). On first run it only records the current branches, so old pushes are not reposted.
-- **Admin alerts:** Sends bot errors and RAM usage reports to `CHANNELS.adminAlerts`; normal logs and other bot messages are not sent there. RAM is reported at startup, then only when RSS or heap changes by at least 25 MB (`MEMORY_ALERT_MB`), checked every five minutes.
-- **Bot status:** Keeps a status message at the bottom of the configured status channel, reposting it after new messages. It updates when the bot starts and when it shuts down using `stop.bat`; on the next startup it reports the duration of a graceful or unexpected outage.
-- **Health endpoint:** Serves a health response at `/` on port `3000` by default.
+| Command | What it does | Who can use it |
+| --- | --- | --- |
+| `/help` | Lists available commands. | Everyone |
+| `/mystats` | Shows your Wordle history and chart. | Everyone |
+| `/devstats` | Shows saved Wordle stats and the cache file. | Members with the configured Developer role |
+| `/goon use` | Adds one to your Goon count. | Everyone |
+| `/goon reset` | Resets a member's count. | Manage Messages |
+| `/goon decrease` | Subtracts points from a member. | Manage Messages |
+| `/goon increase` | Adds points to a member. | Manage Messages |
+| `/goon set` | Sets a member's count. | Manage Messages |
+| `/leaderboard` | Shows the Goon leaderboard. | Everyone |
+| `/furdle start` | Starts or resumes today's shared-name game. | Everyone |
+| `/furdle guess` | Submits a guess. | Everyone |
+| `/furdle giveup` | Ends your game and reveals the answer. | Everyone |
+| `/furdle add` | Adds names directly or from a replied-to `.txt` file. | Everyone |
+| `/furdle snapshot save` | Saves the current Furdle name list. | Manage Messages |
+| `/furdle snapshot list` | Shows recent list changes and snapshot IDs. | Manage Messages |
+| `/furdle snapshot restore` | Restores a snapshot; the current list is saved first. | Manage Messages |
+| `/convert file` | Converts an attached file to another supported format. | Everyone |
+| `/convert gif` | Makes an animated GIF from images. | Everyone |
+| `/cookie` | Opens a fortune cookie. | Everyone |
+| `/currency` | Converts between currencies. | Everyone |
+| `/remind me` | Sends you a reminder by DM. | Everyone |
+| `/remind channel` | Posts a reminder in a channel. | Everyone |
+| `/remind list` | Lists your upcoming reminders. | Everyone |
+| `/remind cancel` | Cancels your reminder; Manage Messages can cancel anyone's. | Everyone |
+| `/ban` | Bans a member, optionally deleting recent messages. | Ban Members |
+| `/unban` | Lifts a member's ban. | Ban Members |
+| `/kick` | Kicks a member. | Kick Members |
+| `/timeout` | Times out a member. | Moderate Members |
+| `/untimeout` | Ends a member's timeout. | Moderate Members |
+| `/warn` | Warns a member and records the warning. | Moderate Members |
+| `/warnings` | Shows a member's warnings. | Moderate Members |
+| `/unwarn` | Removes one or all of a member's warnings. | Moderate Members |
+| `/purge` | Deletes recent messages in a channel. | Manage Messages |
+| `/slowmode` | Sets or disables channel slowmode. | Manage Channels |
+| `/lock` | Stops members without an allowed role from sending messages. | Manage Channels |
+| `/unlock` | Reopens a locked channel. | Manage Channels |
+| `/stats server` | Shows server activity summaries. | Everyone |
+| `/stats user` | Shows one member's activity summary. | Everyone |
+| `/counting` | Shows the current count, record, and rankings. | Everyone |
+| `/welcome preview` | Previews a welcome card. | Manage Server |
+| `/hangman start` | Starts a Hangman game in the channel. | Everyone |
+| `/hangman guess` | Guesses a letter or the whole word. | Everyone |
+| `/hangman stop` | Ends your channel's game and reveals the word. | Everyone |
+| `/trivia today` | Shows today's question and lets you answer. | Everyone |
+| `/trivia leaderboard` | Shows Trivia rankings. | Everyone |
+| `/trivia new` | Closes today's question and posts another. | Manage Messages |
+| `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
+
+## Automatic features
+
+- **Weather and City of the Day:** Post daily at the configured time; the weather message is refreshed hourly with current conditions.
+- **Wordle stats:** Track result messages in the configured source channel and update a pinned statistics board.
+- **GitHub updates:** Check branches at startup and after verified `push` webhooks; there is no scheduled polling fallback.
+- **X posts:** Check the configured X accounts every three minutes using FxEmbed and post new links.
+- **Quote board:** Save eligible text messages after at least three 🔥 reactions, excluding the configured category.
+- **Counting:** Validate each count, react to correct or incorrect turns, and maintain the record and rankings.
+- **Welcome cards:** Greet new members with a generated card or an embed fallback.
+- **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
+- **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
+- **Server activity:** Count messages by member, hour, weekday, and channel.
+- **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
+- **Health endpoint:** Return a health response at `GET /` on the configured port.
 
 ## Setup
 
-1. Install Node.js 18 or newer.
-2. Set `DISCORD_TOKEN` in a local `.env` file.
-3. Set the channel IDs and developer role name in `lib/config.js` for your deployment.
-4. Invite the bot to the server with the permissions and intent described below.
-5. Run `npm install`, then `npm start`.
+1. Install Node.js 18 or newer and Git.
+2. Clone the repository and enter the project folder:
 
-Run `stop.bat` from the project folder to post the offline status and shut down the running bot cleanly. If the bot crashes or the machine loses power, the status message cannot be updated while the bot is offline; the next startup reports an estimated outage based on the last heartbeat.
+   ```sh
+   git clone https://github.com/VeightTheAvali/macinka-bot.git
+   cd macinka-bot
+   ```
 
-Add X usernames without `@` to `features/twitter/accounts.json`, for example `["NASA", "xdevelopers"]`. On first run the bot records the latest post for each account without backfilling older posts; later posts are checked every three minutes. This no-key FxEmbed API is operated by a third party and may stop working or change its limits.
+3. Install dependencies:
 
-The weather and City of the Day posts run at 08:00 in the `Europe/Prague` timezone by default. Set `WEATHER_POST_TIME` (`HH:MM`) and `WEATHER_TIMEZONE` in `.env` to change the schedule. If the bot starts after the scheduled time, it posts that day's messages on startup.
+   ```sh
+   npm install
+   ```
 
-Optional environment variables:
+4. Create a Discord application and bot in the Discord Developer Portal. Copy the bot token into a `.env` file in the project root:
+
+   ```dotenv
+   DISCORD_TOKEN=paste-your-bot-token-here
+
+   # Optional overrides; see Configuration below.
+   # WEATHER_POST_TIME=08:00
+   # WEATHER_TIMEZONE=Europe/Prague
+   # TRIVIA_POST_TIME=12:00
+   # PORT=3000
+   # MEMORY_ALERT_MB=25
+   # QUOTE_STAR_COUNT=3
+   # GITHUB_TOKEN=
+   # GITHUB_REPO=VeightTheAvali/macinka-bot
+   # GITHUB_WEBHOOK_SECRET=
+   # FFMPEG_PATH=
+   ```
+
+   Keep `.env` private; it is excluded from Git.
+
+5. In the Developer Portal, enable **Message Content Intent** and **Server Members Intent**. Invite the bot with the `bot` and `applications.commands` scopes and the permissions listed below.
+6. Replace deployment-specific channel and role IDs in [`lib/config.js`](./lib/config.js).
+7. Start the bot:
+
+   ```sh
+   npm start
+   ```
+
+For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, then configure a GitHub `push` webhook using `application/json`, the same secret, and a publicly reachable HTTPS payload URL ending in `/github-webhook`. If using the local batch scripts, `stop.bat` posts the offline status before stopping the bot.
+
+## Configuration
+
+### Environment variables
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `WEATHER_POST_TIME` | `08:00` | Daily post time in 24-hour `HH:MM` format |
-| `WEATHER_TIMEZONE` | `Europe/Prague` | Timezone used for daily schedules and Wordle dates |
-| `TRIVIA_POST_TIME` | `12:00` | Daily trivia question time in 24-hour `HH:MM` format |
-| `PORT` | `3000` | Port for the health endpoint |
-| `MEMORY_ALERT_MB` | `25` | How many MB memory must change before it is posted to Discord again |
-| `QUOTE_STAR_COUNT` | `3` | Minimum number of 🔥 reactions required to save a message |
-| `GITHUB_TOKEN` | - | GitHub token that can read the repo; enables the GitHub updates feature |
-| `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repo whose pushes are posted |
-| `GITHUB_WEBHOOK_SECRET` | - | Required to authenticate `POST /github-webhook` push events |
+| `DISCORD_TOKEN` | Required | Discord bot token. |
+| `WEATHER_POST_TIME` | `08:00` | Daily weather and city post time (`HH:MM`). |
+| `WEATHER_TIMEZONE` | `Europe/Prague` | Timezone for scheduled posts, dates, and activity reports. |
+| `TRIVIA_POST_TIME` | `12:00` | Daily Trivia post time (`HH:MM`). |
+| `PORT` | `3000` | Health and GitHub webhook server port. |
+| `MEMORY_ALERT_MB` | `25` | Minimum RSS or heap change before another RAM alert is sent. |
+| `QUOTE_STAR_COUNT` | `3` | 🔥 threshold for the quote board; values below 3 are rejected. |
+| `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. |
+| `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
+| `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
+| `FFMPEG_PATH` | Bundled `ffmpeg-static` binary | Optional path to a custom FFmpeg executable. |
 
-## Discord configuration
+### Channel and role settings
 
-`CHANNELS` in `lib/config.js` maps each feature to a channel. The IDs currently in the file are for this deployment; replace them with channels from your server.
+Edit these in `lib/config.js`. Channel IDs in the checked-out config are deployment-specific; replace them for your server. Where noted, an empty channel ID enables name-based discovery.
 
-| Config key | Used for |
+| Setting | Purpose and fallback |
 | --- | --- |
-| `weather` | Daily forecast and hourly updates |
-| `cityOfDay` | Daily city spotlight |
-| `wordleSource` | Wordle result messages |
-| `wordleOutput` | Pinned Wordle stats board |
-| `twitterOutput` | New X posts converted to `fixupx.com` links |
-| `adminAlerts` | Bot errors and RAM usage reports only |
-| `botStatus` | Pinned online/offline status and outage reports |
-| `botUpdates` | Pushed commits from GitHub (empty = channel named like `bot-updates`) |
-| `modLog` | Moderation actions (empty = channel named like `mod-log`; none = no log) |
-| `quotes` | Quote board (empty = channel named `citaty`) |
-| `counting` | Counting game (empty = channel named `counting` or `pocitani`) |
-| `welcome` | Welcome cards (empty = system channel, then a channel named like `welcome`) |
-| `trivia` | Daily trivia question |
+| `CHANNELS.weather` | Daily forecasts and hourly updates. |
+| `CHANNELS.cityOfDay` | City of the Day posts. |
+| `CHANNELS.wordleSource` | Channel scanned for Wordle results. |
+| `CHANNELS.wordleOutput` | Wordle statistics board and Furdle command registration. |
+| `CHANNELS.twitterOutput` | New X post announcements. |
+| `CHANNELS.adminAlerts` | Bot errors and RAM reports only. |
+| `CHANNELS.botStatus` | Sticky online/offline status. |
+| `CHANNELS.botUpdates` | GitHub updates; empty discovers a channel named like `bot-updates`. |
+| `CHANNELS.modLog` | Moderation log; empty discovers `mod-log`, or disables logging if none exists. |
+| `CHANNELS.quotes` | Quote board; empty discovers `citaty` or `quotes`. |
+| `CHANNELS.counting` | Counting game; empty discovers `counting` or `pocitani`. |
+| `CHANNELS.welcome` | Welcome cards; empty uses the system channel, then `welcome` or `vitejte`. |
+| `CHANNELS.trivia` | Daily Trivia; empty discovers `trivia` or `kviz`, then uses the Wordle output channel. |
+| `ROLE_IDS.topGooner` | Role assigned to the current Goon leaderboard leader; keep it below the bot's highest role. |
+| `DEVELOPER_ROLE_NAME` | Role allowed to use `/devstats` (default: `Developer`). |
 
-Enable the **Message Content Intent** so the bot can read Wordle result messages, and the **Server Members Intent** so it can keep the top-gooner role exclusive. The role ID is configured as `ROLE_IDS.topGooner` in `lib/config.js`. Grant the bot **Manage Roles**, and keep its highest role above the top-gooner role in the server hierarchy. Also grant the bot:
+## Bot permissions
 
-- **Source channel:** View Channel and Read Message History.
-- **X posts channel:** View Channel and Send Messages.
-- **Weather channel:** View Channel, Read Message History, Send Messages, and Embed Links.
-- **City of the Day channel:** View Channel, Send Messages, and Embed Links.
-- **Admin alerts channel:** View Channel and Send Messages.
-- **Bot status channel:** View Channel, Read Message History, and Send Messages.
-- **Moderation:** Ban Members, Kick Members, Moderate Members, Manage Messages and Manage Channels (server-wide), View Channel, Send Messages and Embed Links in the mod log channel, and a role above the members it should moderate.
-- **Quotes channel (citaty):** View Channel, Send Messages and Embed Links; the bot also needs Read Message History in the channels people quote from.
-- **Counting channel:** View Channel, Send Messages, Add Reactions and Read Message History.
-- **Welcome channel:** View Channel, Send Messages and Attach Files. Welcome cards need the **Server Members Intent**.
-- **Trivia channel:** View Channel, Send Messages, Embed Links and Read Message History (to reveal the answer on yesterday's question).
-- **Wordle stats channel:** View Channel, Read Message History, Send Messages, Embed Links, and Manage Messages (to edit and pin the board).
+Invite the bot with the `bot` and `applications.commands` scopes. Grant the permissions required by the features you enable:
 
-## Data and persistence
+- View Channels
+- Send Messages
+- Read Message History
+- Embed Links
+- Attach Files
+- Add Reactions
+- Manage Messages
+- Manage Channels
+- Manage Roles
+- Ban Members
+- Kick Members
+- Moderate Members
 
-The weather message ID is stored in `.weather-message.json` so hourly updates can resume after a restart. The last City of the Day is stored in `.city-of-day-state.json` to avoid duplicate daily posts. Wordle results are cached in `.wordle-stats-cache.json`, so after the initial scan only newer messages are read. Edits and deletions made while the bot is offline are not detected; delete the cache file to trigger a full rescan. The pinned stats board message ID is stored in `.wordle-stats-state.json`. Reminders are stored in `.reminders.json`. Moderation warnings are stored in `.moderation-warnings.json`. Trivia points and today's question are stored in `.trivia-state.json`. The counting score is stored in `.counting-state.json`. Messages already on the quote board are stored in `.quote-board.json`. Server activity counts are stored in `.server-stats.json` (saved once a minute and on shutdown).
+Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role; keep that role below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content and Server Members gateway intents; enable them in the Developer Portal.
 
-Anyone can use `/mystats` to view their own stats and guess chart in a private reply. `/devstats` is limited to members with the configured developer role and shows the saved stats and cache file. The pinned board hides players whose last game was more than seven days ago, while `/mystats` remains available to them. Result lines must include a score (`1/6` through `6/6` or `X/6`) followed by Discord user mentions.
+## Data files
 
-## Project layout
+Runtime state is stored as local JSON files in the project root. Back these up if you need to preserve data across machine changes; do not commit them.
 
-- `app.js`: Discord client, event wiring, and login.
-- `features/`: feature implementations (`weather`, `city-of-day`, `wordle`, `twitter`, `goon`, and `help`).
-- `lib/`: shared configuration, time, persistence, channel, health-server, and memory-logging helpers.
+| File | Stores |
+| --- | --- |
+| `.bot-status-state.json` | Status message ID, online state, and heartbeat. |
+| `.city-of-day-state.json` | Most recently posted city and date. |
+| `.counting-state.json` | Current count, record, and member rankings. |
+| `.furdle-daily.json` | Today's Furdle answer and each player's game. |
+| `.furdle-name-history.json` | The latest 20 Furdle name-list snapshots and add/restore audit details. |
+| `.github-updates-state.json` | Git branch heads already processed. |
+| `.goon-counter.json` | Goon counts and usage history. |
+| `.moderation-warnings.json` | Saved member warnings. |
+| `.quote-board.json` | Messages saved to the quote board and their reaction counts. |
+| `.reminders.json` | Scheduled reminders and repeat settings. |
+| `.server-stats.json` | Per-member and per-channel activity totals. |
+| `.trivia-state.json` | Trivia rounds, answers, scores, and streaks. |
+| `.twitter-posts-state.json` | Last-seen post IDs for configured X accounts. |
+| `.weather-message.json` | Weather message ID and date for hourly updates. |
+| `.wordle-stats-cache.json` | Cached Wordle results and scan position. |
+| `.wordle-stats-state.json` | Wordle statistics board channel and message IDs. |
+
+Editable content and local settings live in feature folders: for example, `features/weather/cities.json`, `features/furdle/names.json`, `features/twitter/accounts.json`, `features/trivia/questions.json`, and the cookie, counting, and Hangman data files. Furdle names and X accounts are local-only files in this checkout; keep your own backups.
+
+## Development
+
+- `app.js` creates the Discord client and wires feature handlers, events, and startup tasks.
+- `features/<name>/` contains feature code and its focused tests.
+- `lib/` contains shared configuration, persistence, channel, time, and logging helpers.
+- To add a feature, create its module and tests under `features/`, then register its startup, interaction, and event handlers in `app.js`. Add channel or role settings in `lib/config.js` when needed.
+- Run the full test suite with `npm test`; run a focused suite with `node --test features/<name>/*.test.js`.
