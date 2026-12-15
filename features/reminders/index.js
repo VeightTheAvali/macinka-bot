@@ -52,17 +52,17 @@ export function describeReminder(reminder) {
   return `**#${reminder.id}** ${stamp(reminder.dueAt, 'f')} (${stamp(reminder.dueAt, 'R')}) ${where}${repeat}\n${what}`;
 }
 
-export function createRemindersFeature(client, {
+export async function createRemindersFeature(client, {
   statePath = STATE_PATH,
   timeZone = WEATHER_TIMEZONE,
   now = () => Date.now(),
 } = {}) {
-  const saved = readJsonState(statePath) || {};
+  const saved = await readJsonState(statePath) || {};
   const state = { nextId: saved.nextId || 1, reminders: Array.isArray(saved.reminders) ? saved.reminders : [] };
   let checking = false;
 
-  function save() {
-    writeJsonState(statePath, state);
+  async function save() {
+    await writeJsonState(statePath, state);
   }
 
   async function registerCommands() {
@@ -75,7 +75,7 @@ export function createRemindersFeature(client, {
   }
 
   // Adds a reminder. Returns { reminder } or { error }.
-  function addReminder({ userId, target, channelId, guildId, when, what, repeat = 'none' }) {
+  async function addReminder({ userId, target, channelId, guildId, when, what, repeat = 'none' }) {
     const current = now();
     const dueAt = parseWhen(when, current, timeZone);
     if (!dueAt) return { error: `I don't understand the time \`${when}\`. ${WHEN_HELP}` };
@@ -94,16 +94,16 @@ export function createRemindersFeature(client, {
     };
     state.nextId += 1;
     state.reminders.push(reminder);
-    save();
+    await save();
     return { reminder };
   }
 
   // Removes a reminder its owner (or a moderator) cancels. Returns the removed reminder or an error.
-  function cancelReminder(id, userId, canManage = false) {
+  async function cancelReminder(id, userId, canManage = false) {
     const reminder = state.reminders.find(item => item.id === id);
     if (!reminder || (reminder.userId !== userId && !canManage)) return { error: `You have no reminder #${id}. See \`/remind list\`.` };
     state.reminders = state.reminders.filter(item => item !== reminder);
-    save();
+    await save();
     return { reminder };
   }
 
@@ -155,7 +155,7 @@ export function createRemindersFeature(client, {
           reminder.attempts = (reminder.attempts || 0) + 1;
           console.error(`Failed to send reminder #${reminder.id} (attempt ${reminder.attempts}):`, error.message);
           if (reminder.attempts < MAX_ATTEMPTS) {
-            save();
+            await save();
             continue;
           }
         }
@@ -166,7 +166,7 @@ export function createRemindersFeature(client, {
         } else {
           state.reminders = state.reminders.filter(item => item !== reminder);
         }
-        save();
+        await save();
       }
     } finally {
       checking = false;
@@ -194,7 +194,7 @@ export function createRemindersFeature(client, {
       channelId = channel.id;
     }
 
-    const result = addReminder({
+    const result = await addReminder({
       userId: interaction.user.id,
       target: subcommand === 'channel' ? 'channel' : 'user',
       channelId,
@@ -234,7 +234,7 @@ export function createRemindersFeature(client, {
     }
     if (subcommand === 'cancel') {
       const canManage = interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages) ?? false;
-      const result = cancelReminder(interaction.options.getInteger('id', true), interaction.user.id, canManage);
+      const result = await cancelReminder(interaction.options.getInteger('id', true), interaction.user.id, canManage);
       await interaction.reply({
         content: result.error || `Cancelled reminder #${result.reminder.id}: ${result.reminder.what.slice(0, 200)}`,
         flags: MessageFlags.Ephemeral,
@@ -271,7 +271,9 @@ export function createRemindersFeature(client, {
   }
 
   function initialize() {
-    void checkDue();
+    void checkDue().catch(error => {
+      console.error('Failed to check reminders during initialization:', error);
+    });
     setInterval(() => {
       void checkDue().catch(error => {
         console.error('Failed to check reminders:', error);

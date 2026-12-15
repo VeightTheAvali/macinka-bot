@@ -13,13 +13,13 @@ const member = (id, position, extra = {}) => ({
   ...extra,
 });
 
-function setup() {
+async function setup() {
   const statePath = join(mkdtempSync(join(tmpdir(), 'moderation-')), 'warnings.json');
   const logs = [];
   const modLog = { id: 'log', name: 'mod-log', isTextBased: () => true, send: async payload => { logs.push(payload); } };
   const client = { channels: { fetch: async () => modLog } };
   const make = () => createModerationFeature(client, { statePath, modLogChannelId: 'log', now: () => NOW });
-  return { feature: make(), make, logs };
+  return { feature: await make(), make, logs };
 }
 
 function interaction(commandName, options, { moderator = member('mod', 5), me = member('bot', 10), channel } = {}) {
@@ -102,7 +102,7 @@ test('role hierarchy decides who can act on whom', () => {
 });
 
 test('warnings are saved, listed, logged and removed', async () => {
-  const { feature, make, logs } = setup();
+  const { feature, make, logs } = await setup();
   const target = member('u1', 1);
   const first = interaction('warn', { user: target, reason: 'Spam' });
   await feature.handleInteraction(first);
@@ -111,7 +111,7 @@ test('warnings are saved, listed, logged and removed', async () => {
   assert.equal(logs[0].embeds[0].data.title, 'Member warned');
 
   await feature.handleInteraction(interaction('warn', { user: target, reason: 'More spam' }));
-  const reloaded = make();
+  const reloaded = await make();
   assert.deepEqual(reloaded.listWarnings('g1', 'u1').map(warning => warning.reason), ['Spam', 'More spam']);
 
   const list = interaction('warnings', { user: target });
@@ -129,7 +129,7 @@ test('warnings are saved, listed, logged and removed', async () => {
 });
 
 test('a moderator cannot kick someone with a higher role', async () => {
-  const { feature, logs } = setup();
+  const { feature, logs } = await setup();
   let kicked = false;
   const target = member('u1', 7, { kick: async () => { kicked = true; } });
   const call = interaction('kick', { user: target, reason: 'x' });
@@ -141,7 +141,7 @@ test('a moderator cannot kick someone with a higher role', async () => {
 });
 
 test('ban works on users who already left and records the reason', async () => {
-  const { feature, logs } = setup();
+  const { feature, logs } = await setup();
   const user = { id: 'gone', username: 'gone', send: async () => {} };
   const call = interaction('ban', { user, reason: 'Raid', delete_messages: 86_400 });
   await feature.handleInteraction(call);
@@ -150,7 +150,7 @@ test('ban works on users who already left and records the reason', async () => {
 });
 
 test('timeout rejects bad and too long durations', async () => {
-  const { feature } = setup();
+  const { feature } = await setup();
   const timeouts = [];
   const target = member('u1', 1, { timeout: async ms => { timeouts.push(ms); }, permissions: { has: () => false } });
   const bad = interaction('timeout', { user: target, duration: 'later' });
@@ -166,7 +166,7 @@ test('timeout rejects bad and too long durations', async () => {
 });
 
 test('purge deletes only the chosen member\'s unpinned messages', async () => {
-  const { feature } = setup();
+  const { feature } = await setup();
   const messages = [
     { id: '1', author: { id: 'a' }, pinned: false },
     { id: '2', author: { id: 'b' }, pinned: false },
@@ -191,7 +191,7 @@ test('purge deletes only the chosen member\'s unpinned messages', async () => {
 });
 
 test('ignores other commands', async () => {
-  const { feature } = setup();
+  const { feature } = await setup();
   const call = interaction('help', {});
   await feature.handleInteraction(call);
   assert.equal(call.calls.replies.length, 0);

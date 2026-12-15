@@ -47,8 +47,8 @@ export function normalizeBirthdayState(saved) {
   return { ...saved, version: 1, members: saved.members };
 }
 
-export function loadBirthdayState(path) {
-  return normalizeBirthdayState(readJsonState(path));
+export async function loadBirthdayState(path) {
+  return normalizeBirthdayState(await readJsonState(path));
 }
 
 export function parseCsv(text) {

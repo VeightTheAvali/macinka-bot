@@ -80,14 +80,14 @@ export function verifyWebhookSignature(secret, body, signature) {
  * The initial check records the current heads without posting old pushes. Later checks are
  * triggered only by verified GitHub push webhooks sent to /github-webhook.
  */
-export function createGithubUpdatesFeature(client, {
+export async function createGithubUpdatesFeature(client, {
   token = process.env.GITHUB_TOKEN,
   repo = process.env.GITHUB_REPO || DEFAULT_REPO,
   webhookSecret = process.env.GITHUB_WEBHOOK_SECRET,
   statePath = STATE_PATH,
   fetchImpl = fetch,
 } = {}) {
-  const saved = readJsonState(statePath) || {};
+  const saved = await readJsonState(statePath) || {};
   // Older versions stored { lastEventId }; that state is replaced by branch heads.
   const state = { branches: saved.branches || {}, defaultBranch: saved.defaultBranch };
   let etag;
@@ -95,8 +95,8 @@ export function createGithubUpdatesFeature(client, {
   let running;
   let again = false;
 
-  function save() {
-    writeJsonState(statePath, state);
+  async function save() {
+    await writeJsonState(statePath, state);
   }
 
   async function github(path, extraHeaders = {}) {
@@ -195,16 +195,16 @@ export function createGithubUpdatesFeature(client, {
         }
       }
       state.branches[name] = head;
-      save();
+      await save();
     }
     for (const name of Object.keys(state.branches)) {
       if (!current.has(name)) {
         delete state.branches[name];
-        save();
+        await save();
       }
     }
     if (firstRun) {
-      save();
+      await save();
       console.log(`GitHub updates: tracking ${names.length} branch(es) of ${repo} from now on.`);
     }
     etag = result.etag;

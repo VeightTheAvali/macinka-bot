@@ -55,22 +55,22 @@ export function buildBirthdayList(members, now = new Date(), defaultTimeZone = W
     .slice(0, MAX_LISTED_BIRTHDAYS);
 }
 
-export function createBirthdayFeature(client, {
+export async function createBirthdayFeature(client, {
   statePath = STATE_PATH,
   channelId = CHANNELS.birthday,
   roleId = ROLE_IDS.birthday,
   defaultTimeZone = WEATHER_TIMEZONE,
   now = () => new Date(),
 } = {}) {
-  const state = loadBirthdayState(statePath);
+  const state = await loadBirthdayState(statePath);
   let checking = false;
   let announcementChannel;
   let missingChannelReported = false;
   const roleErrors = new Map();
   const announcementErrors = new Map();
 
-  function save() {
-    writeJsonState(statePath, state);
+  async function save() {
+    await writeJsonState(statePath, state);
   }
 
   async function homeChannel() {
@@ -107,7 +107,7 @@ export function createBirthdayFeature(client, {
     delete birthday.birthdayRoleDate;
     delete birthday.birthdayRoleId;
     delete birthday.birthdayRoleAddedByBot;
-    save();
+    await save();
   }
 
   async function syncBirthdayRole(guild, userId, birthday, dateParts, today) {
@@ -122,7 +122,7 @@ export function createBirthdayFeature(client, {
     birthday.birthdayRoleDate = dateParts.date;
     birthday.birthdayRoleId = roleId;
     birthday.birthdayRoleAddedByBot = !alreadyHasRole;
-    save();
+    await save();
   }
 
   function reportRoleError(userId, error) {
@@ -171,7 +171,7 @@ export function createBirthdayFeature(client, {
             allowedMentions: { users: [userId] },
           });
           birthday.lastAnnouncedYear = dateParts.year;
-          save();
+          await save();
           announcementErrors.delete(userId);
         } catch (error) {
           const message = error?.message || String(error);
@@ -215,7 +215,7 @@ export function createBirthdayFeature(client, {
       birthday.lastAnnouncedYear = previous.lastAnnouncedYear;
     }
     state.members[interaction.user.id] = birthday;
-    save();
+    await save();
     await interaction.reply({
       content: `Saved your birthday as **${birthdayDateLabel(month, day)}** (${timeZone}).`,
       flags: MessageFlags.Ephemeral,
@@ -232,7 +232,7 @@ export function createBirthdayFeature(client, {
       await removeBirthdayRole(interaction.guild, interaction.user.id, birthday);
     }
     delete state.members[interaction.user.id];
-    save();
+    await save();
     await interaction.reply({ content: 'Removed your saved birthday.', flags: MessageFlags.Ephemeral });
   }
 

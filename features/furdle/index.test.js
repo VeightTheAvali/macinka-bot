@@ -5,13 +5,13 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { UPLOAD_PROMPT_MARKER, createFurdleFeature } from './index.js';
 
-function setup(names = ['Roxy', 'Zip']) {
+async function setup(names = ['Roxy', 'Zip']) {
   const namesPath = join(mkdtempSync(join(tmpdir(), 'furdle-')), 'names.json');
   const snapshotsPath = join(dirname(namesPath), 'snapshots.json');
   writeFileSync(namesPath, JSON.stringify(names));
   const client = { user: { id: 'bot' } };
   const fetchImpl = async () => ({ ok: true, text: async () => 'Kibbit\nroxy\nAkira Gold\nKibbit\n' });
-  const feature = createFurdleFeature(client, {
+  const feature = await createFurdleFeature(client, {
     namesPath,
     snapshotsPath,
     fetchImpl,
@@ -33,15 +33,10 @@ function uploadMessage({ promptContent = `${UPLOAD_PROMPT_MARKER}\nReply...`, au
   return { message, replies };
 }
 
-async function settle() {
-  for (let i = 0; i < 10; i += 1) await new Promise(resolve => setImmediate(resolve));
-}
-
 test('adds names from a .txt reply to the upload prompt, skipping duplicates', async () => {
-  const { feature, namesPath } = setup();
+  const { feature, namesPath } = await setup();
   const { message, replies } = uploadMessage();
-  feature.handleMessageCreate(message);
-  await settle();
+  await feature.handleMessageCreate(message);
 
   assert.deepEqual(JSON.parse(readFileSync(namesPath, 'utf8')), ['Roxy', 'Zip', 'Kibbit', 'Akira Gold']);
   assert.match(replies[0].content, /Added \*\*2\*\* names/);
@@ -50,26 +45,24 @@ test('adds names from a .txt reply to the upload prompt, skipping duplicates', a
 
 test('ignores files that are not replies to the upload prompt', async () => {
   for (const options of [{ authorId: 'someone' }, { promptContent: 'hello' }, { fileName: 'names.png' }]) {
-    const { feature, namesPath } = setup();
+    const { feature, namesPath } = await setup();
     const { message, replies } = uploadMessage(options);
-    feature.handleMessageCreate(message);
-    await settle();
+    await feature.handleMessageCreate(message);
     assert.deepEqual(JSON.parse(readFileSync(namesPath, 'utf8')), ['Roxy', 'Zip']);
     assert.equal(replies.length, 0);
   }
 });
 
 test('/furdle add with names adds them', async () => {
-  const { feature, namesPath } = setup();
+  const { feature, namesPath } = await setup();
   let reply;
-  feature.handleInteraction({
+  await feature.handleInteraction({
     isChatInputCommand: () => true,
     commandName: 'furdle',
     user: { id: '1', tag: 'user#0' },
     options: { getSubcommand: () => 'add', getSubcommandGroup: () => null, getString: () => 'Nova, zip, Dolfy' },
     reply: async payload => { reply = payload; },
   });
-  await settle();
   assert.deepEqual(JSON.parse(readFileSync(namesPath, 'utf8')), ['Roxy', 'Zip', 'Nova', 'Dolfy']);
   assert.match(reply.content, /Added \*\*2\*\* names/);
 });
@@ -100,7 +93,7 @@ function dispatchFurdle(feature, {
 }
 
 test('snapshots every add with attribution and lets moderators list and restore', async () => {
-  const { feature, namesPath, snapshotsPath } = setup();
+  const { feature, namesPath, snapshotsPath } = await setup();
   await dispatchFurdle(feature, { subcommand: 'add', userId: 'adder', names: 'Nova' });
   await dispatchFurdle(feature, { subcommand: 'add', userId: 'duplicate-adder', names: 'Roxy' });
 
@@ -136,7 +129,7 @@ test('snapshots every add with attribution and lets moderators list and restore'
 });
 
 test('keeps only the latest 20 Furdle name snapshots', async () => {
-  const { feature, snapshotsPath } = setup();
+  const { feature, snapshotsPath } = await setup();
   for (let index = 0; index < 21; index += 1) {
     await feature.addNames([`TestName${String(index).padStart(2, '0')}`], { id: `user-${index}`, tag: `user-${index}` });
   }
@@ -161,7 +154,7 @@ function play(feature, userId, subcommand, name) {
 }
 
 test('/furdle start shows the guess command and gives everyone the same name', async () => {
-  const { feature } = setup(['Roxy', 'Nova']);
+  const { feature } = await setup(['Roxy', 'Nova']);
   const a = await play(feature, '1', 'start');
   const b = await play(feature, '2', 'start');
   assert.equal(a.embeds[0].data.title, b.embeds[0].data.title);
@@ -171,7 +164,7 @@ test('/furdle start shows the guess command and gives everyone the same name', a
 });
 
 test('a finished game cannot be replayed the same day', async () => {
-  const { feature } = setup(['Roxy', 'Nova']);
+  const { feature } = await setup(['Roxy', 'Nova']);
   await play(feature, '1', 'start');
   await play(feature, '1', 'giveup');
   const again = await play(feature, '1', 'start');

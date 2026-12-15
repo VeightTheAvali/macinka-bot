@@ -75,8 +75,8 @@ function isValidHistory(history) {
     ));
 }
 
-function loadState(path) {
-  const saved = readJsonState(path);
+async function loadState(path) {
+  const saved = await readJsonState(path);
   if (saved === null) return { counts: {}, history: {} };
 
   if (Object.hasOwn(saved, 'counts') || Object.hasOwn(saved, 'history')) {
@@ -92,12 +92,12 @@ function loadState(path) {
   return { counts: saved, history: {} };
 }
 
-export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) {
-  let { counts, history } = loadState(statePath);
+export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) {
+  let { counts, history } = await loadState(statePath);
   let roleSyncQueue = Promise.resolve();
 
-  function saveState(updatedCounts, updatedHistory = history) {
-    writeJsonState(statePath, { counts: updatedCounts, history: updatedHistory });
+  async function saveState(updatedCounts, updatedHistory = history) {
+    await writeJsonState(statePath, { counts: updatedCounts, history: updatedHistory });
     counts = updatedCounts;
     history = updatedHistory;
   }
@@ -155,7 +155,7 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
     } else {
       updatedCounts[fromId] = available - moved;
     }
-    saveState(updatedCounts);
+    await saveState(updatedCounts);
     try {
       await queueTopGoonerRoleSync(guild);
     } catch (error) {
@@ -178,7 +178,7 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
       ...history,
       [userId]: [...(history[userId] || []), new Date().toISOString()],
     };
-    saveState({ ...counts, [userId]: count }, updatedHistory);
+    await saveState({ ...counts, [userId]: count }, updatedHistory);
     try {
       await queueTopGoonerRoleSync(interaction.guild);
     } catch (error) {
@@ -239,7 +239,7 @@ export function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) 
     } else {
       updatedCounts[targetId] = updatedCount;
     }
-    saveState(updatedCounts);
+    await saveState(updatedCounts);
 
     try {
       await queueTopGoonerRoleSync(interaction.guild);

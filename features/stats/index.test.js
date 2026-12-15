@@ -43,11 +43,11 @@ test('counts guild messages from people and saves them', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'stats-'));
   const statePath = path.join(dir, 'stats.json');
   try {
-    const feature = createStatsFeature({}, { statePath });
+    const feature = await createStatsFeature({}, { statePath });
     feature.handleMessageCreate({ guild: {}, author: { id: '1', bot: false }, channelId: 'c', createdAt: new Date() });
     feature.handleMessageCreate({ guild: {}, author: { id: '2', bot: true }, channelId: 'c' });
     feature.handleMessageCreate({ guild: null, author: { id: '3' }, channelId: 'dm' });
-    feature.flush();
+    await feature.flush();
     const saved = JSON.parse(readFileSync(statePath, 'utf8'));
     assert.equal(saved.total, 1);
     assert.deepEqual(Object.keys(saved.users), ['1']);

@@ -80,7 +80,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 
 ## Setup
 
-1. Install Node.js 18 or newer and Git.
+1. Install Node.js 22 or newer and Git.
 2. Clone the repository and enter the project folder:
 
    ```sh
@@ -94,10 +94,11 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    npm install
    ```
 
-4. Create a Discord application and bot in the Discord Developer Portal. Copy the bot token into a `.env` file in the project root:
+4. Create a Firebase project and enable Firestore. Create a service-account key with access to that project's Firestore database. Put its complete JSON contents in `FIREBASE_SERVICE_ACCOUNT_JSON` in the `.env` file, along with your Discord bot token:
 
    ```dotenv
    DISCORD_TOKEN=paste-your-bot-token-here
+   FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"your-project-id","private_key_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n","client_email":"..."}
 
    # Optional overrides; see Configuration below.
    # WEATHER_POST_TIME=08:00
@@ -112,7 +113,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # FFMPEG_PATH=
    ```
 
-   Keep `.env` private; it is excluded from Git.
+   Keep `.env` private; it is excluded from Git. The bot stores mutable state in the Firestore `bot_state` collection and will not start without valid Firebase credentials.
 
 5. In the Developer Portal, enable **Message Content Intent** and **Server Members Intent**. Invite the bot with the `bot` and `applications.commands` scopes and the permissions listed below.
 6. Replace deployment-specific channel and role IDs in [`lib/config.js`](./lib/config.js).
@@ -122,13 +123,21 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    npm start
    ```
 
-To import a BirthdayBot CSV export once, run this before starting the bot (replace the path with your CSV location):
+Before the bot's first startup against this Firestore project, migrate the existing local JSON state from the machine that has the current state files:
+
+```sh
+npm run state:migrate
+```
+
+By default, the migration skips Firestore documents that already exist. Use `npm run state:migrate -- --overwrite` only when intentionally replacing cloud state. Keep the local files until you have verified the bot is using the imported data.
+
+To import a BirthdayBot CSV export, run this after configuring Firebase:
 
 ```sh
 npm run birthdays:import -- "C:\path\to\birthdaybot-export.csv"
 ```
 
-The importer merges records by Discord user ID, preserving existing announcement history and saved timezones when the CSV timezone is blank. It ignores usernames and display names. Birthday data is written to the local, git-ignored `.birthdays.json`; back it up privately if needed.
+The importer merges records by Discord user ID, preserving existing announcement history and saved timezones when the CSV timezone is blank. It ignores usernames and display names. Birthday data is written to Firestore.
 
 For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, then configure a GitHub `push` webhook using `application/json`, the same secret, and a publicly reachable HTTPS payload URL ending in `/github-webhook`. If using the local batch scripts, `stop.bat` posts the offline status before stopping the bot.
 
@@ -139,6 +148,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DISCORD_TOKEN` | Required | Discord bot token. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Required | Complete Firebase service-account JSON used to access Firestore. Keep it private and out of Git. |
 | `WEATHER_POST_TIME` | `08:00` | Daily weather and city post time (`HH:MM`). |
 | `WEATHER_TIMEZONE` | `Europe/Prague` | Timezone for scheduled posts, dates, and activity reports. |
 | `TRIVIA_POST_TIME` | `12:00` | Daily Trivia post time (`HH:MM`). |
@@ -198,17 +208,18 @@ Invite the bot with the `bot` and `applications.commands` scopes. Grant the perm
 
 Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role and, if configured, the birthday role; keep both roles below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content and Server Members gateway intents; enable them in the Developer Portal.
 
-## Data files
+## Data storage
 
-Runtime state is stored as local JSON files in the project root. Back these up if you need to preserve data across machine changes; do not commit them.
+Mutable runtime state is stored in Firestore's `bot_state` collection, using each former JSON filename as its document ID. Furdle's editable name list is also stored there, so a fresh machine does not need the local state files or `features/furdle/names.json`. The one-time migration imports existing files without overwriting cloud documents by default.
 
-| File | Stores |
+| Firestore document | Stores |
 | --- | --- |
 | `.bot-status-state.json` | Status message ID, online state, and heartbeat. |
 | `.birthdays.json` | Member birthday month/day, optional timezone, and announcement/role history. |
 | `.city-of-day-state.json` | Most recently posted city and date. |
 | `.counting-state.json` | Current count, record, and member rankings. |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
+| `names.json` | Mutable Furdle name list. |
 | `.furdle-name-history.json` | The latest 20 Furdle name-list snapshots and add/restore audit details. |
 | `.github-updates-state.json` | Git branch heads already processed. |
 | `.goon-counter.json` | Goon counts and usage history. |
@@ -224,7 +235,7 @@ Runtime state is stored as local JSON files in the project root. Back these up i
 | `.wordle-stats-cache.json` | Cached Wordle results and scan position. |
 | `.wordle-stats-state.json` | Wordle statistics board channel and message IDs. |
 
-Editable content and local settings live in feature folders: for example, `features/weather/cities.json`, `features/furdle/names.json`, `features/twitter/accounts.json`, `features/trivia/questions.json`, and the cookie, counting, and Hangman data files. Furdle names and X accounts are local-only files in this checkout; keep your own backups.
+Static content and local settings remain in feature folders: for example, `features/weather/cities.json`, `features/twitter/accounts.json`, `features/trivia/questions.json`, and the cookie, counting, and Hangman data files. These are bundled with the code and are not mutable runtime state.
 
 ## Development
 

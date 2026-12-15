@@ -17,7 +17,7 @@ function commit(sha, message, login = 'VojtechLahola') {
 }
 
 // A fake GitHub: `repo.branches` is the current branch -> head map, `repo.compare` answers compare calls.
-function setup({ state, branches = { main: 'a1' }, compare = {} } = {}) {
+async function setup({ state, branches = { main: 'a1' }, compare = {} } = {}) {
   const statePath = join(mkdtempSync(join(tmpdir(), 'gh-')), 'state.json');
   if (state) writeFileSync(statePath, JSON.stringify(state));
   const sent = [];
@@ -25,8 +25,7 @@ function setup({ state, branches = { main: 'a1' }, compare = {} } = {}) {
   const client = {
     channels: {
       fetch: async () => ({
-        isTextBased: () => true,
-        send: async () => {},
+        ...channel,
         guild: { channels: { fetch: async () => new Map([['1', { type: ChannelType.GuildText, name: 'general' }], ['2', channel]]) } },
       }),
     },
@@ -46,20 +45,20 @@ function setup({ state, branches = { main: 'a1' }, compare = {} } = {}) {
     } else if (path.startsWith('/commits/')) json = commit(path.split('/').pop(), 'head commit');
     return { ok: status === 200, status, headers: new Map(), json: async () => json };
   };
-  const feature = createGithubUpdatesFeature(client, { token: 't', repo: 'o/r', statePath, fetchImpl, webhookSecret: 's' });
+  const feature = await createGithubUpdatesFeature(client, { token: 't', repo: 'o/r', statePath, fetchImpl, webhookSecret: 's' });
   const saved = () => JSON.parse(readFileSync(statePath, 'utf8'));
   return { feature, sent, saved, repo, requests };
 }
 
 test('first run only remembers every branch head', async () => {
-  const { feature, sent, saved } = setup({ branches: { main: 'a1', dev: 'b1' } });
+  const { feature, sent, saved } = await setup({ branches: { main: 'a1', dev: 'b1' } });
   await feature.poll();
   assert.equal(sent.length, 0);
   assert.deepEqual(saved().branches, { main: 'a1', dev: 'b1' });
 });
 
 test('a new push posts exactly the new commits, oldest first, once', async () => {
-  const { feature, sent, saved, repo } = setup({
+  const { feature, sent, saved, repo } = await setup({
     state: { defaultBranch: 'main', branches: { main: 'a1' } },
     branches: { main: 'a3' },
     compare: {
@@ -88,7 +87,7 @@ test('a new push posts exactly the new commits, oldest first, once', async () =>
 });
 
 test('migrates the old event-id state without posting old pushes', async () => {
-  const { feature, sent, saved } = setup({ state: { lastEventId: '100' }, branches: { main: 'a1' } });
+  const { feature, sent, saved } = await setup({ state: { lastEventId: '100' }, branches: { main: 'a1' } });
   await feature.poll();
   assert.equal(sent.length, 0);
   assert.deepEqual(saved().branches, { main: 'a1' });
@@ -96,7 +95,7 @@ test('migrates the old event-id state without posting old pushes', async () => {
 });
 
 test('a new branch shows its commits on top of main; deleted branches are forgotten', async () => {
-  const { feature, sent, saved } = setup({
+  const { feature, sent, saved } = await setup({
     state: { defaultBranch: 'main', branches: { main: 'a1', old: 'o1' } },
     branches: { main: 'a1', feature: 'f2' },
     compare: { 'a1...f2': { status: 'ahead', ahead_by: 1, commits: [commit('fffffff2222', 'wip')] } },
@@ -108,7 +107,7 @@ test('a new branch shows its commits on top of main; deleted branches are forgot
 });
 
 test('a force push is labelled as one', async () => {
-  const { feature, sent } = setup({
+  const { feature, sent } = await setup({
     state: { defaultBranch: 'main', branches: { main: 'a2' } },
     branches: { main: 'x2' },
     compare: { 'a2...x2': { status: 'diverged', ahead_by: 1, commits: [commit('xxxxxxx2222', 'rewrite')] } },
@@ -118,13 +117,11 @@ test('a force push is labelled as one', async () => {
 });
 
 test('a failed send keeps the old head so the push is retried, not lost', async () => {
-  const ctx = setup({
+  const ctx = await setup({
     state: { defaultBranch: 'main', branches: { main: 'a1' } },
     branches: { main: 'a2' },
     compare: { 'a1...a2': { status: 'ahead', ahead_by: 1, commits: [commit('aaaaaaa2222', 'x')] } },
   });
-  const channel = await ctx.feature;
-  void channel;
   let failSend = true;
   const realPush = ctx.sent.push.bind(ctx.sent);
   ctx.sent.push = p => {
@@ -142,7 +139,7 @@ test('a failed send keeps the old head so the push is retried, not lost', async 
 });
 
 test('only signed push webhooks trigger a GitHub check', async () => {
-  const { feature, requests } = setup();
+  const { feature, requests } = await setup();
   const body = Buffer.from('{"ref":"refs/heads/main"}');
   const signature = `sha256=${createHmac('sha256', 's').update(body).digest('hex')}`;
   assert.equal(verifyWebhookSignature('s', body, signature), true);

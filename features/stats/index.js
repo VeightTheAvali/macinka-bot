@@ -61,20 +61,28 @@ export function buildUserEmbed(stats, user) {
     );
 }
 
-export function createStatsFeature(client, { statePath = STATE_PATH } = {}) {
-  const saved = readJsonState(statePath);
+export async function createStatsFeature(client, { statePath = STATE_PATH } = {}) {
+  const saved = await readJsonState(statePath);
   let stats = isValidStats(saved) ? saved : emptyStats();
   if (saved && !isValidStats(saved)) console.error('Ignoring invalid server stats file; counting starts again.');
   let dirty = false;
+  let version = 0;
+  let saveQueue = Promise.resolve();
 
-  function save() {
+  async function save() {
     if (!dirty) return;
-    writeJsonState(statePath, stats);
-    dirty = false;
+    const saving = saveQueue.then(async () => {
+      if (!dirty) return;
+      const versionAtStart = version;
+      await writeJsonState(statePath, structuredClone(stats));
+      if (version === versionAtStart) dirty = false;
+    });
+    saveQueue = saving.catch(() => {});
+    await saving;
   }
 
   const timer = setInterval(() => {
-    try { save(); } catch (error) { console.error('Failed to save server stats:', error); }
+    void save().catch(error => console.error('Failed to save server stats:', error));
   }, SAVE_INTERVAL_MS);
   timer.unref?.();
 
@@ -87,6 +95,7 @@ export function createStatsFeature(client, { statePath = STATE_PATH } = {}) {
     if (!message.guild || message.author?.bot || message.system) return;
     recordMessage(stats, { userId: message.author.id, channelId: message.channelId, at: message.createdAt ?? new Date() });
     dirty = true;
+    version += 1;
   }
 
   async function handleInteraction(interaction) {

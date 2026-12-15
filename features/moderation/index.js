@@ -159,16 +159,16 @@ function auditReason(interaction, reason) {
 
 const stamp = (at, style) => `<t:${Math.floor(at / 1000)}:${style}>`;
 
-export function createModerationFeature(client, {
+export async function createModerationFeature(client, {
   statePath = STATE_PATH,
   modLogChannelId = CHANNELS.modLog,
   now = () => Date.now(),
 } = {}) {
-  const saved = readJsonState(statePath) || {};
+  const saved = await readJsonState(statePath) || {};
   const state = { nextId: saved.nextId || 1, warnings: Array.isArray(saved.warnings) ? saved.warnings : [] };
 
-  function save() {
-    writeJsonState(statePath, state);
+  async function save() {
+    await writeJsonState(statePath, state);
   }
 
   async function registerCommands() {
@@ -178,11 +178,11 @@ export function createModerationFeature(client, {
     }
   }
 
-  function addWarning({ guildId, userId, moderatorId, reason }) {
+  async function addWarning({ guildId, userId, moderatorId, reason }) {
     const warning = { id: state.nextId, guildId, userId, moderatorId, reason, createdAt: now() };
     state.nextId += 1;
     state.warnings.push(warning);
-    save();
+    await save();
     return warning;
   }
 
@@ -191,11 +191,11 @@ export function createModerationFeature(client, {
   }
 
   // Removes one warning by id, or every warning of the user when id is missing. Returns what was removed.
-  function removeWarnings(guildId, userId, id) {
+  async function removeWarnings(guildId, userId, id) {
     const removed = listWarnings(guildId, userId).filter(warning => id == null || warning.id === id);
     if (removed.length) {
       state.warnings = state.warnings.filter(warning => !removed.includes(warning));
-      save();
+      await save();
     }
     return removed;
   }
@@ -343,7 +343,7 @@ export function createModerationFeature(client, {
     const problem = hierarchyError(interaction, 'warn', member);
     if (problem) return reply(interaction, problem);
 
-    const warning = addWarning({ guildId: interaction.guildId, userId: user.id, moderatorId: interaction.user.id, reason });
+    const warning = await addWarning({ guildId: interaction.guildId, userId: user.id, moderatorId: interaction.user.id, reason });
     const total = listWarnings(interaction.guildId, user.id).length;
     const dmSent = await dmUser(user, `You received a warning in **${interaction.guild.name}**.\nReason: ${reason}\nThis is warning number ${total}.`);
     await modLog(interaction, {
@@ -369,7 +369,7 @@ export function createModerationFeature(client, {
   async function handleUnwarn(interaction) {
     const user = interaction.options.getUser('user', true);
     const id = interaction.options.getInteger('id');
-    const removed = removeWarnings(interaction.guildId, user.id, id ?? undefined);
+    const removed = await removeWarnings(interaction.guildId, user.id, id ?? undefined);
     if (!removed.length) {
       return reply(interaction, id ? `<@${user.id}> has no warning #${id}. See \`/warnings\`.` : `<@${user.id}> has no warnings.`);
     }

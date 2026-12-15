@@ -8,12 +8,12 @@ import { getRandomCitySpotlight } from './sources.js';
 const CITY_OF_DAY_CHANNEL_ID = CHANNELS.cityOfDay;
 const CITY_OF_DAY_STATE_PATH = new URL('../../.city-of-day-state.json', import.meta.url);
 
-export function createCityOfDayFeature(client) {
-  let lastCityOfDayDate = loadCityOfDayState()?.date || '';
+export async function createCityOfDayFeature(client) {
+  let lastCityOfDayDate = (await loadCityOfDayState())?.date || '';
   let cityPostInProgress = false;
 
-  function loadCityOfDayState() {
-    const state = readJsonState(CITY_OF_DAY_STATE_PATH);
+  async function loadCityOfDayState() {
+    const state = await readJsonState(CITY_OF_DAY_STATE_PATH);
     if (state && typeof state.date !== 'string') {
       throw new Error('Saved city-of-the-day state must include a date.');
     }
@@ -30,7 +30,7 @@ export function createCityOfDayFeature(client) {
       allowedMentions: { parse: [] },
     });
     lastCityOfDayDate = date;
-    writeJsonState(CITY_OF_DAY_STATE_PATH, { date, city: city.name });
+    await writeJsonState(CITY_OF_DAY_STATE_PATH, { date, city: city.name });
     console.log(`Posted ${city.name} as city of the day to ${CITY_OF_DAY_CHANNEL_ID}.`);
   }
 

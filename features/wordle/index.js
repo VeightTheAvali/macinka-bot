@@ -1,9 +1,8 @@
 import { AttachmentBuilder, MessageFlags } from 'discord.js';
-import { fileURLToPath } from 'node:url';
 import { CHANNELS, DEVELOPER_ROLE_NAME, WEATHER_TIMEZONE } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
-import { CACHE_PATH, loadWordleCache, saveWordleCache } from './cache.js';
+import { loadWordleCache, saveWordleCache } from './cache.js';
 import { devStatsCommand, myStatsCommand } from './command.js';
 import { createPlayerStatsEmbed, createWordleStatsEmbeds, createWordleStatusEmbed } from './embed.js';
 import { fetchWordleResultMessages, isWordleResultsMessage, toWordleResult } from './messages.js';
@@ -13,20 +12,20 @@ const WORDLE_SOURCE_CHANNEL_ID = CHANNELS.wordleSource;
 const WORDLE_OUTPUT_CHANNEL_ID = CHANNELS.wordleOutput;
 const WORDLE_STATS_STATE_PATH = new URL('../../.wordle-stats-state.json', import.meta.url);
 
-export function createWordleFeature(client) {
+export async function createWordleFeature(client) {
   let latestStats = null;
   let wordleStatsMessage = null;
   let wordleStatsRefreshTimer = null;
   let wordleStatsRefreshInProgress = false;
   let wordleStatsRefreshQueued = false;
 
-  const savedWordleStats = loadWordleStatsState();
-  let cache = loadWordleCache(WORDLE_SOURCE_CHANNEL_ID);
+  const savedWordleStats = await loadWordleStatsState();
+  let cache = await loadWordleCache(WORDLE_SOURCE_CHANNEL_ID);
   // Edits and deletions seen while running: message ID to new result, or null to remove it.
   const pendingChanges = new Map();
 
-  function loadWordleStatsState() {
-    const state = readJsonState(WORDLE_STATS_STATE_PATH);
+  async function loadWordleStatsState() {
+    const state = await readJsonState(WORDLE_STATS_STATE_PATH);
     if (state && (typeof state.channelId !== 'string' || typeof state.messageId !== 'string')) {
       throw new Error('Saved Wordle stats state must include channelId and messageId.');
     }
@@ -77,8 +76,8 @@ export function createWordleFeature(client) {
     }
   }
 
-  function saveWordleStatsMessageState() {
-    writeJsonState(WORDLE_STATS_STATE_PATH, {
+  async function saveWordleStatsMessageState() {
+    await writeJsonState(WORDLE_STATS_STATE_PATH, {
       channelId: WORDLE_OUTPUT_CHANNEL_ID,
       messageId: wordleStatsMessage.id,
     });
@@ -105,7 +104,7 @@ export function createWordleFeature(client) {
       stats: cache?.stats,
       results: [...byId.values()],
     };
-    saveWordleCache(cache);
+    await saveWordleCache(cache);
     for (const [id, result] of changes) {
       if (pendingChanges.get(id) === result) pendingChanges.delete(id);
     }
@@ -129,7 +128,7 @@ export function createWordleFeature(client) {
           )],
           allowedMentions: { parse: [] },
         });
-        saveWordleStatsMessageState();
+        await saveWordleStatsMessageState();
       }
 
       let messages;
@@ -152,7 +151,7 @@ export function createWordleFeature(client) {
       await resolveWordleDisplayNames(stats);
       latestStats = stats;
       cache = { ...cache, stats };
-      saveWordleCache(cache);
+      await saveWordleCache(cache);
       const embeds = createWordleStatsEmbeds(stats);
       const messageOptions = { embeds, allowedMentions: { parse: [] } };
 
@@ -161,7 +160,7 @@ export function createWordleFeature(client) {
       } catch (error) {
         if (error.code !== 10008) throw error;
         wordleStatsMessage = await outputChannel.send(messageOptions);
-        saveWordleStatsMessageState();
+        await saveWordleStatsMessageState();
       }
 
       if (!wordleStatsMessage.pinned) {
@@ -231,14 +230,14 @@ export function createWordleFeature(client) {
     }
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const saved = loadWordleCache(WORDLE_SOURCE_CHANNEL_ID);
+    const saved = await loadWordleCache(WORDLE_SOURCE_CHANNEL_ID);
     if (!saved?.stats) {
       await interaction.editReply({ content: 'No stats have been saved yet. Try again in a moment.' });
       return;
     }
     await interaction.editReply({
       embeds: createWordleStatsEmbeds(saved.stats, saved.updatedAt),
-      files: [new AttachmentBuilder(fileURLToPath(CACHE_PATH), { name: 'wordle-stats-cache.json' })],
+      files: [new AttachmentBuilder(Buffer.from(JSON.stringify(saved, null, 2)), { name: 'wordle-stats-cache.json' })],
       allowedMentions: { parse: [] },
     });
   }

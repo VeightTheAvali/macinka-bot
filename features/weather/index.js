@@ -9,16 +9,16 @@ import { getCityForecast } from './forecast.js';
 const WEATHER_CHANNEL_ID = CHANNELS.weather;
 const WEATHER_STATE_PATH = new URL('../../.weather-message.json', import.meta.url);
 
-export function createWeatherFeature(client) {
+export async function createWeatherFeature(client) {
   let lastWeatherPostDate = '';
   let weatherPostInProgress = false;
   let weatherMessage = null;
   let weatherMessageDate = '';
 
-  const savedWeatherMessage = loadWeatherMessageState();
+  const savedWeatherMessage = await loadWeatherMessageState();
 
-  function loadWeatherMessageState() {
-    const state = readJsonState(WEATHER_STATE_PATH);
+  async function loadWeatherMessageState() {
+    const state = await readJsonState(WEATHER_STATE_PATH);
     if (state && (typeof state.date !== 'string' || typeof state.messageId !== 'string')) {
       throw new Error('Saved weather message state must include a date and messageId.');
     }
@@ -54,7 +54,7 @@ export function createWeatherFeature(client) {
 
     weatherMessageDate = date;
     lastWeatherPostDate = date;
-    writeJsonState(WEATHER_STATE_PATH, { date, messageId: weatherMessage.id });
+    await writeJsonState(WEATHER_STATE_PATH, { date, messageId: weatherMessage.id });
     console.log(`Updated daily weather for ${date} in ${WEATHER_CHANNEL_ID}.`);
   }
 

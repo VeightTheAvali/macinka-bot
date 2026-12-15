@@ -66,7 +66,10 @@ export function parseNameList(text) {
 
 // Reads the fursuiter list and drops any duplicates.
 export function loadNames(path) {
-  const names = JSON.parse(readFileSync(path, 'utf8'));
+  return validateNames(JSON.parse(readFileSync(path, 'utf8')));
+}
+
+export function validateNames(names) {
   if (!Array.isArray(names) || names.length === 0) {
     throw new Error('Furdle names file must be a non-empty array of names.');
   }

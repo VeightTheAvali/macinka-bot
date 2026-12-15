@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   applyGuess, createGame, letterStatuses, loadNames, mergeNames, normalizeName, parseNameList, renderKeyboard,
   scoreGuess, shareText, validateGuess, validateName,
@@ -36,9 +38,15 @@ test('game ends on win or after six guesses', () => {
   assert.equal(lost.status, 'lost');
 });
 
-test('the bundled names file is valid', () => {
-  const names = loadNames(fileURLToPath(new URL('./names.json', import.meta.url)));
-  assert.ok(names.length > 0);
+test('loads names from JSON', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'furdle-names-'));
+  const path = join(directory, 'names.json');
+  try {
+    writeFileSync(path, JSON.stringify(['Roxy', 'Zip']));
+    assert.deepEqual(loadNames(path), ['Roxy', 'Zip']);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('tracks used and unused letters with their best status', () => {

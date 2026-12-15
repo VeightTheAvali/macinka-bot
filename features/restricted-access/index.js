@@ -47,7 +47,7 @@ function reviewButtons(requestId) {
   )];
 }
 
-export function createRestrictedAccessFeature(client, {
+export async function createRestrictedAccessFeature(client, {
   statePath = STATE_PATH,
   requestChannelId = CHANNELS.restrictedAccessRequests,
   gatedChannelIds = [CHANNELS.restrictedAccess],
@@ -55,14 +55,20 @@ export function createRestrictedAccessFeature(client, {
   moderatorRoleId = ROLE_IDS.restrictedAccessModerators,
   now = () => Date.now(),
 } = {}) {
-  const saved = readJsonState(statePath);
+  const saved = await readJsonState(statePath);
   const requests = saved?.requests && typeof saved.requests === 'object' && !Array.isArray(saved.requests)
     ? saved.requests
     : {};
   const reviewing = new Set();
 
-  function save() {
-    writeJsonState(statePath, { requests });
+  async function save() {
+    await writeJsonState(statePath, { requests });
+  }
+
+  async function respond(interaction, payload) {
+    if (interaction.deferred) return interaction.editReply(payload);
+    if (interaction.replied) return interaction.followUp(payload);
+    return interaction.reply(payload);
   }
 
   async function registerCommands() {
@@ -100,14 +106,15 @@ export function createRestrictedAccessFeature(client, {
   }
 
   async function handleRequest(interaction) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     if (!interaction.guild) {
-      await interaction.reply({ content: 'This command can only be used in the server.', flags: MessageFlags.Ephemeral });
+      await respond(interaction, { content: 'This command can only be used in the server.', flags: MessageFlags.Ephemeral });
       return;
     }
 
     const member = await interaction.guild.members.fetch(interaction.user.id);
     if (member.roles.cache.has(roleId)) {
-      await interaction.reply({ content: 'You already have access to the restricted channel.', flags: MessageFlags.Ephemeral });
+      await respond(interaction, { content: 'You already have access to the restricted channel.', flags: MessageFlags.Ephemeral });
       return;
     }
     const existing = Object.values(requests).find(request => (
@@ -116,7 +123,7 @@ export function createRestrictedAccessFeature(client, {
       && request.status === 'pending'
     ));
     if (existing) {
-      await interaction.reply({ content: 'You already have a pending access request.', flags: MessageFlags.Ephemeral });
+      await respond(interaction, { content: 'You already have a pending access request.', flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -128,7 +135,7 @@ export function createRestrictedAccessFeature(client, {
       requestedAt: now(),
     };
     requests[request.id] = request;
-    save();
+    await save();
     try {
       const channel = await getTextChannel(client, requestChannelId, 'Restricted access requests');
       if (channel.guildId !== interaction.guild.id) {
@@ -140,31 +147,32 @@ export function createRestrictedAccessFeature(client, {
         allowedMentions: { users: [] },
       });
       request.messageId = message.id;
-      save();
+      await save();
     } catch (error) {
       delete requests[request.id];
-      save();
+      await save();
       throw error;
     }
-    await interaction.reply({
+    await respond(interaction, {
       content: 'Your request was sent to the moderators. You will receive a DM when it is reviewed.',
       flags: MessageFlags.Ephemeral,
     });
   }
 
   async function handleReview(interaction) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const [, decision, requestId] = interaction.customId.split(':');
     if (!await isModerator(interaction)) {
-      await interaction.reply({ content: 'Only the server owner or a moderator can review these requests.', flags: MessageFlags.Ephemeral });
+      await respond(interaction, { content: 'Only the server owner or a moderator can review these requests.', flags: MessageFlags.Ephemeral });
       return;
     }
     const request = requests[requestId];
     if (!request || request.guildId !== interaction.guild?.id || request.status !== 'pending') {
-      await interaction.reply({ content: 'This request has already been reviewed or is unavailable.', flags: MessageFlags.Ephemeral });
+      await respond(interaction, { content: 'This request has already been reviewed or is unavailable.', flags: MessageFlags.Ephemeral });
       return;
     }
     if (reviewing.has(requestId)) {
-      await interaction.reply({ content: 'This request is already being reviewed.', flags: MessageFlags.Ephemeral });
+      await respond(interaction, { content: 'This request is already being reviewed.', flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -174,14 +182,14 @@ export function createRestrictedAccessFeature(client, {
         const member = await interaction.guild.members.fetch(request.userId);
         await member.roles.add(roleId, `Restricted channel access approved by ${interaction.user.id}`);
       } else if (decision !== 'deny') {
-        await interaction.reply({ content: 'Unknown request action.', flags: MessageFlags.Ephemeral });
+        await respond(interaction, { content: 'Unknown request action.', flags: MessageFlags.Ephemeral });
         return;
       }
 
       request.status = decision === 'approve' ? 'approved' : 'denied';
       request.reviewedBy = interaction.user.id;
       request.reviewedAt = now();
-      save();
+      await save();
 
       let dmSent = true;
       try {
@@ -199,7 +207,7 @@ export function createRestrictedAccessFeature(client, {
         components: [],
         allowedMentions: { users: [] },
       });
-      await interaction.reply({
+      await respond(interaction, {
         content: `${decision === 'approve' ? 'Request approved' : 'Request denied'} for <@${request.userId}>.${dmSent ? '' : ' Their DM could not be delivered.'}`,
         flags: MessageFlags.Ephemeral,
         allowedMentions: { users: [] },
@@ -219,8 +227,13 @@ export function createRestrictedAccessFeature(client, {
       }
     } catch (error) {
       console.error('Failed to handle a restricted access interaction:', error);
-      if (!interaction.replied && !interaction.deferred) {
-        await interaction.reply({ content: 'The request could not be completed. Please contact a moderator.', flags: MessageFlags.Ephemeral });
+      if (!interaction.replied || interaction.deferred) {
+        await respond(interaction, {
+          content: 'The request could not be completed. Please contact a moderator.',
+          flags: MessageFlags.Ephemeral,
+        }).catch(replyError => {
+          console.error('Failed to report the restricted access interaction error:', replyError);
+        });
       }
     }
   }

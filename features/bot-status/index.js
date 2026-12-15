@@ -113,11 +113,11 @@ export function createBotStatusFeature(client, {
     } else {
       message = await channel.send(content);
       state.messageId = message.id;
-      writeJsonState(statePath, state);
+      await writeJsonState(statePath, state);
     }
 
     state.messageId = message.id;
-    writeJsonState(statePath, state);
+    await writeJsonState(statePath, state);
   }
 
   async function recreateStatus(content) {
@@ -125,7 +125,7 @@ export function createBotStatusFeature(client, {
     if (existing) await existing.delete();
     message = undefined;
     delete state.messageId;
-    writeJsonState(statePath, state);
+    await writeJsonState(statePath, state);
     await saveStatus(content);
   }
 
@@ -134,7 +134,7 @@ export function createBotStatusFeature(client, {
     if (state?.status === 'online') return;
 
     initializationPromise = (async () => {
-      const previous = readJsonState(statePath) || {};
+      const previous = await readJsonState(statePath) || {};
       const startedAt = now().toISOString();
       const previousOfflineAt = previous.status === 'offline'
         ? previous.offlineAt
@@ -198,10 +198,10 @@ export function createBotStatusFeature(client, {
     });
   }
 
-  function heartbeat() {
+  async function heartbeat() {
     if (state?.status !== 'online') return;
     state.lastHeartbeatAt = now().toISOString();
-    writeJsonState(statePath, state);
+    await writeJsonState(statePath, state);
   }
 
   return {

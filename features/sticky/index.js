@@ -51,13 +51,13 @@ function isStickyRecord(record) {
     && (record.messageId === undefined || typeof record.messageId === 'string');
 }
 
-export function createStickyFeature(client, {
+export async function createStickyFeature(client, {
   statePath = STATE_PATH,
   now = () => Date.now(),
   setTimeoutImpl = setTimeout,
   clearTimeoutImpl = clearTimeout,
 } = {}) {
-  const saved = readJsonState(statePath);
+  const saved = await readJsonState(statePath);
   if (saved !== null && (
     typeof saved !== 'object'
     || Array.isArray(saved)
@@ -73,8 +73,8 @@ export function createStickyFeature(client, {
   const timers = new Map();
   const channelQueues = new Map();
 
-  function save() {
-    writeJsonState(statePath, { stickies });
+  async function save() {
+    await writeJsonState(statePath, { stickies });
   }
 
   function queueChannel(channelId, task) {
@@ -119,7 +119,7 @@ export function createStickyFeature(client, {
       allowedMentions: { parse: [] },
     });
     sticky.messageId = message.id;
-    save();
+    await save();
   }
 
   async function expireSticky(channelId, expectedExpiry) {
@@ -133,7 +133,7 @@ export function createStickyFeature(client, {
     await deletePostedMessage(channelId, sticky);
     clearTimer(channelId);
     delete stickies[channelId];
-    save();
+    await save();
   }
 
   function scheduleExpiry(channelId, delayOverride) {
@@ -234,7 +234,7 @@ export function createStickyFeature(client, {
         await deletePostedMessage(channel.id, existing);
         clearTimer(channel.id);
         delete stickies[channel.id];
-        save();
+        await save();
         removed = true;
       });
       if (!removed) {
@@ -259,7 +259,7 @@ export function createStickyFeature(client, {
       if (existing) await deletePostedMessage(channel.id, existing);
       clearTimer(channel.id);
       stickies[channel.id] = sticky;
-      save();
+      await save();
       scheduleExpiry(channel.id);
       await postSticky(channel, sticky);
     });
@@ -293,7 +293,7 @@ export function createStickyFeature(client, {
 
       await deletePostedMessage(message.channelId, current);
       current.messageId = undefined;
-      save();
+      await save();
       const channel = message.channel?.isTextBased?.() && typeof message.channel.send === 'function'
         ? message.channel
         : await getChannel(message.channelId);

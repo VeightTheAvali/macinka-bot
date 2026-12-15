@@ -42,12 +42,12 @@ export function buildQuoteEmbed(message) {
   return embed;
 }
 
-export function createQuoteBoardFeature(client, {
+export async function createQuoteBoardFeature(client, {
   statePath = STATE_PATH,
   quotesChannelId = CHANNELS.quotes,
   threshold = QUOTE_STAR_COUNT,
 } = {}) {
-  const saved = readJsonState(statePath);
+  const saved = await readJsonState(statePath);
   const state = { posted: saved?.posted && typeof saved.posted === 'object' ? saved.posted : {} };
   let queue = Promise.resolve();
 
@@ -88,7 +88,7 @@ export function createQuoteBoardFeature(client, {
       }
       // The quote was deleted from the board; a new star can post it again.
       delete state.posted[message.id];
-      writeJsonState(statePath, state);
+      await writeJsonState(statePath, state);
     }
     if (fireCount < threshold) return;
 
@@ -98,7 +98,7 @@ export function createQuoteBoardFeature(client, {
       allowedMentions: { parse: [] },
     });
     state.posted[message.id] = posted.id;
-    writeJsonState(statePath, state);
+    await writeJsonState(statePath, state);
     console.log(`Quote board: saved message ${message.id} to #${quotesChannel.name}.`);
   }
 

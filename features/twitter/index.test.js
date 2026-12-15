@@ -76,7 +76,7 @@ test('initializes without backfilling, then forwards new posts once in chronolog
         },
       },
     };
-    const feature = createTwitterFeature(client, {
+    const feature = await createTwitterFeature(client, {
       accountsPath,
       statePath,
       fetchImpl: async (url, options) => {
@@ -115,7 +115,7 @@ test('initializes without backfilling, then forwards new posts once in chronolog
 test('retries a transient FxEmbed 404 once before initializing account tracking', async () => {
   await withTempFiles(['Example'], async ({ accountsPath, statePath }) => {
     let attempts = 0;
-    const feature = createTwitterFeature({}, {
+    const feature = await createTwitterFeature({}, {
       accountsPath,
       statePath,
       fetchImpl: async () => {
@@ -140,7 +140,7 @@ test('retries a transient FxEmbed 404 once before initializing account tracking'
 test('retries transient FxEmbed 500 responses before reporting an unavailable timeline', async () => {
   await withTempFiles(['Example'], async ({ accountsPath, statePath }) => {
     let attempts = 0;
-    const feature = createTwitterFeature({}, {
+    const feature = await createTwitterFeature({}, {
       accountsPath,
       statePath,
       fetchImpl: async () => {

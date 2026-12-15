@@ -30,7 +30,7 @@ test('counts up, rejects wrong numbers and double turns', () => {
 test('reacts to counts and roasts whoever breaks the streak', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'counting-'));
   try {
-    const feature = createCountingFeature({}, { statePath: path.join(dir, 's.json'), channelId: '', random: () => 0 });
+    const feature = await createCountingFeature({}, { statePath: path.join(dir, 's.json'), channelId: '', random: () => 0 });
     const channel = { id: 'c', name: 'counting' };
     const log = [];
     const message = (userId, content) => ({

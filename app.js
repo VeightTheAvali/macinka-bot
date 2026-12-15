@@ -25,6 +25,7 @@ import { createBirthdayFeature } from './features/birthday/index.js';
 import { createRestrictedAccessFeature } from './features/restricted-access/index.js';
 import { createStickyFeature } from './features/sticky/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
+import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
 import {
@@ -36,6 +37,8 @@ import {
 
 const BOT_PROCESS_ID_PATH = '.bot-process-id';
 const SHUTDOWN_REQUEST_PATH = '.bot-shutdown-request';
+
+await initializeJsonStateStore();
 
 function unlinkIfPresent(path) {
   try {
@@ -67,30 +70,30 @@ console.error = (...args) => {
   adminAlerts.reportError(args);
 };
 
-const weather = createWeatherFeature(client);
-const cityOfDay = createCityOfDayFeature(client);
-const goon = createGoonFeature(client);
+const weather = await createWeatherFeature(client);
+const cityOfDay = await createCityOfDayFeature(client);
+const goon = await createGoonFeature(client);
 const help = createHelpFeature(client);
-const twitter = createTwitterFeature(client);
-const wordle = createWordleFeature(client);
-const furdle = createFurdleFeature(client);
+const twitter = await createTwitterFeature(client);
+const wordle = await createWordleFeature(client);
+const furdle = await createFurdleFeature(client);
 const convert = createConvertFeature(client);
 const cookie = createCookieFeature(client);
 const currency = createCurrencyFeature(client);
-const reminders = createRemindersFeature(client);
-const moderation = createModerationFeature(client);
-const githubUpdates = createGithubUpdatesFeature(client);
+const reminders = await createRemindersFeature(client);
+const moderation = await createModerationFeature(client);
+const githubUpdates = await createGithubUpdatesFeature(client);
 const botStatus = createBotStatusFeature(client);
-const stats = createStatsFeature(client);
-const quoteBoard = createQuoteBoardFeature(client);
-const counting = createCountingFeature(client);
+const stats = await createStatsFeature(client);
+const quoteBoard = await createQuoteBoardFeature(client);
+const counting = await createCountingFeature(client);
 const welcome = createWelcomeFeature(client);
 const hangman = createHangmanFeature(client);
-const trivia = createTriviaFeature(client);
+const trivia = await createTriviaFeature(client);
 const duel = createDuelFeature(client, { goon });
-const birthday = createBirthdayFeature(client);
-const restrictedAccess = createRestrictedAccessFeature(client);
-const sticky = createStickyFeature(client);
+const birthday = await createBirthdayFeature(client);
+const restrictedAccess = await createRestrictedAccessFeature(client);
+const sticky = await createStickyFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -132,9 +135,15 @@ async function sendMemoryUsage() {
 }
 
 async function runDailyPosts() {
-  await weather.checkSchedule();
-  await cityOfDay.checkSchedule();
-  await trivia.checkSchedule();
+  await weather.checkSchedule().catch(error => {
+    console.error('Failed to check weather schedule:', error);
+  });
+  await cityOfDay.checkSchedule().catch(error => {
+    console.error('Failed to check City of the Day schedule:', error);
+  });
+  await trivia.checkSchedule().catch(error => {
+    console.error('Failed to check trivia schedule:', error);
+  });
   await birthday.checkSchedule().catch(error => {
     console.error('Failed to check birthday schedule:', error);
   });
@@ -201,8 +210,12 @@ client.once(Events.ClientReady, readyClient => {
     });
     twitter.initialize();
     githubUpdates.initialize();
-    await weather.restore();
-    await weather.refresh();
+    await weather.restore().catch(error => {
+      console.error('Failed to restore the weather message:', error);
+    });
+    await weather.refresh().catch(error => {
+      console.error('Failed to refresh the weather message:', error);
+    });
     await runDailyPosts();
 
     setInterval(() => {
@@ -210,9 +223,13 @@ client.once(Events.ClientReady, readyClient => {
     }, 30_000).unref();
 
     setInterval(() => {
-      void weather.refresh();
+      void weather.refresh().catch(error => {
+        console.error('Failed to refresh the weather message:', error);
+      });
     }, 60 * 60 * 1000).unref();
-  })();
+  })().catch(error => {
+    console.error('Failed to initialize bot features:', error);
+  });
 });
 
 client.on(Events.MessageCreate, wordle.handleMessageCreate);
@@ -259,7 +276,9 @@ async function start() {
     console.error('Failed to log memory usage:', error);
   });
   const botStatusHeartbeat = setInterval(() => {
-    botStatus.heartbeat();
+    void botStatus.heartbeat().catch(error => {
+      console.error('Failed to save bot status heartbeat:', error);
+    });
   }, 60_000);
   botStatusHeartbeat.unref();
   const memoryLogInterval = setInterval(() => {
@@ -288,7 +307,7 @@ async function stopBot() {
   shutdownPromise = (async () => {
     if (shutdownMonitor) clearInterval(shutdownMonitor);
     try {
-      stats.flush();
+      await stats.flush();
     } catch (error) {
       console.error('Failed to save server stats before shutdown:', error);
     }

@@ -66,8 +66,8 @@ function loadAccounts(path) {
   return [...new Set(accounts.map(account => account.toLowerCase()))];
 }
 
-function loadState(path) {
-  const state = readJsonState(path);
+async function loadState(path) {
+  const state = await readJsonState(path);
   if (state === null) return {};
   if (
     typeof state !== 'object'
@@ -81,13 +81,13 @@ function loadState(path) {
   return state;
 }
 
-export function createTwitterFeature(client, {
+export async function createTwitterFeature(client, {
   accountsPath = ACCOUNTS_PATH,
   statePath = STATE_PATH,
   fetchImpl = fetch,
 } = {}) {
   const accounts = loadAccounts(accountsPath);
-  const lastPostByAccount = loadState(statePath);
+  const lastPostByAccount = await loadState(statePath);
   const lastErrorByAccount = new Map();
   let pollInProgress = false;
 
@@ -126,7 +126,7 @@ export function createTwitterFeature(client, {
     const lastSeenId = lastPostByAccount[account];
     if (!lastSeenId) {
       lastPostByAccount[account] = posts[0].id;
-      writeJsonState(statePath, lastPostByAccount);
+      await writeJsonState(statePath, lastPostByAccount);
       console.log(`Initialized X post tracking for @${account}.`);
       return;
     }
@@ -134,7 +134,7 @@ export function createTwitterFeature(client, {
     const lastSeenIndex = posts.findIndex(post => post.id === lastSeenId);
     if (lastSeenIndex === -1) {
       lastPostByAccount[account] = posts[0].id;
-      writeJsonState(statePath, lastPostByAccount);
+      await writeJsonState(statePath, lastPostByAccount);
       console.warn(`Could not find the previous tracked post for @${account}; advanced to the newest post without backfilling.`);
       return;
     }
@@ -150,7 +150,7 @@ export function createTwitterFeature(client, {
         embeds: post.mediaUrls.slice(0, 10).map(url => ({ image: { url } })),
       });
       lastPostByAccount[account] = post.id;
-      writeJsonState(statePath, lastPostByAccount);
+      await writeJsonState(statePath, lastPostByAccount);
     }
   }
 

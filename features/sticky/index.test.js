@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createStickyFeature, stickyCommand } from './index.js';
 
-function setup(t, initialTime = 0) {
+async function setup(t, initialTime = 0) {
   const directory = mkdtempSync(join(tmpdir(), 'sticky-'));
   const statePath = join(directory, 'stickies.json');
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -48,7 +48,7 @@ function setup(t, initialTime = 0) {
   const client = {
     channels: { fetch: async id => (id === channel.id ? channel : home) },
   };
-  const feature = createStickyFeature(client, {
+  const feature = await createStickyFeature(client, {
     statePath,
     now: () => currentTime,
     setTimeoutImpl: (callback, delay) => {
@@ -108,7 +108,7 @@ function userMessage(channel, { bot = false } = {}) {
 }
 
 test('only moderators and the owner can set Markdown stickies', async t => {
-  const { feature, guild, channel, operations } = setup(t);
+  const { feature, guild, channel, operations } = await setup(t);
 
   const denied = commandInteraction(guild, channel, { userId: 'member', manageMessages: false });
   await feature.handleInteraction(denied.interaction);
@@ -125,7 +125,7 @@ test('only moderators and the owner can set Markdown stickies', async t => {
 });
 
 test('reposts after human messages, ignores bot messages, and deletes the sticky at expiry', async t => {
-  const { feature, guild, channel, operations, timers, setTime, statePath } = setup(t);
+  const { feature, guild, channel, operations, timers, setTime, statePath } = await setup(t);
   await feature.handleInteraction(commandInteraction(guild, channel, { duration: '1m' }).interaction);
   assert.equal(operations.filter(operation => operation.type === 'send').length, 1);
   const activeSticky = feature.stickies[channel.id];
@@ -144,7 +144,7 @@ test('reposts after human messages, ignores bot messages, and deletes the sticky
 });
 
 test('removes a channel sticky and rejects durations outside the supported range', async t => {
-  const { feature, guild, channel, operations } = setup(t);
+  const { feature, guild, channel, operations } = await setup(t);
   const invalid = commandInteraction(guild, channel, { duration: '30s' });
   await feature.handleInteraction(invalid.interaction);
   assert.match(invalid.replies[0].content, /between 1 minute and 30 days/);

@@ -6,7 +6,7 @@ import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 import { getLocalDateTime } from '../../lib/time.js';
 import { createDailyStore } from './daily.js';
 import {
-  MAX_GUESSES, MAX_RAW_LENGTH, applyGuess, createGame, loadNames, mergeNames, parseNameList,
+  MAX_GUESSES, MAX_RAW_LENGTH, applyGuess, createGame, mergeNames, parseNameList, validateNames,
   renderBoard, renderKeyboard, KEYBOARD_LEGEND, shareText, validateGuess,
 } from './game.js';
 
@@ -94,8 +94,8 @@ export function formatAddResult({ names, added, duplicates, invalid }) {
   return lines.join('\n');
 }
 
-function loadSnapshotHistory(path) {
-  const history = readJsonState(path);
+async function loadSnapshotHistory(path) {
+  const history = await readJsonState(path);
   if (history === null) return { nextId: 1, snapshots: [] };
   if (!Number.isInteger(history.nextId) || history.nextId < 1 || !Array.isArray(history.snapshots)) {
     throw new Error('Furdle name snapshot history has an invalid format.');
@@ -146,7 +146,7 @@ function formatSnapshotList(snapshots) {
   return `${header}\n${lines.join('\n')}`;
 }
 
-export function createFurdleFeature(client, {
+export async function createFurdleFeature(client, {
   namesPath = NAMES_PATH,
   snapshotsPath = SNAPSHOTS_PATH,
   dailyPath = DAILY_STATE_PATH,
@@ -155,8 +155,8 @@ export function createFurdleFeature(client, {
   fetchImpl = fetch,
   now = () => new Date(),
 } = {}) {
-  // Everyone gets the same name each day. It and every player's guesses are saved to disk.
-  const daily = createDailyStore({ path: dailyPath, getDate, random });
+  let names = validateNames(await readJsonState(namesPath));
+  const daily = await createDailyStore({ path: dailyPath, getDate, random });
   // Additions run one at a time so two uploads can't overwrite each other.
   let writeQueue = Promise.resolve();
 
@@ -166,8 +166,8 @@ export function createFurdleFeature(client, {
     return run;
   }
 
-  function saveSnapshot({ names, actor, action, addedNames = [], targetId }) {
-    const history = loadSnapshotHistory(snapshotsPath);
+  async function saveSnapshot({ names: currentNames, actor, action, addedNames = [], targetId }) {
+    const history = await loadSnapshotHistory(snapshotsPath);
     const snapshot = {
       id: history.nextId,
       createdAt: now().toISOString(),
@@ -175,66 +175,62 @@ export function createFurdleFeature(client, {
       actorTag: actor.tag ?? actor.username ?? actor.id ?? 'unknown',
       action,
       addedNames,
-      names,
+      names: currentNames,
     };
     if (targetId !== undefined) snapshot.targetId = targetId;
     history.nextId += 1;
     history.snapshots = [...history.snapshots, snapshot].slice(-MAX_NAME_SNAPSHOTS);
-    writeJsonState(snapshotsPath, history);
+    await writeJsonState(snapshotsPath, history);
     return snapshot;
   }
 
   async function registerCommands() {
-    // Validate the names file at startup so mistakes show up in the log.
-    loadNames(namesPath);
     const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Furdle command registration');
     await channel.guild.commands.create(furdleCommand.toJSON());
   }
 
   function addNames(incoming, actor = {}) {
-    return queueWrite(() => {
-      const names = loadNames(namesPath);
+    return queueWrite(async () => {
       const result = mergeNames(names, incoming);
-      saveSnapshot({ names, actor, action: 'add', addedNames: result.added });
-      if (result.added.length) writeJsonState(namesPath, result.names);
+      await saveSnapshot({ names, actor, action: 'add', addedNames: result.added });
+      if (result.added.length) {
+        await writeJsonState(namesPath, result.names);
+        names = result.names;
+      }
       return result;
     });
   }
 
   function saveManualSnapshot(actor) {
-    return queueWrite(() => saveSnapshot({
-      names: loadNames(namesPath),
-      actor,
-      action: 'manual',
-    }));
+    return queueWrite(() => saveSnapshot({ names, actor, action: 'manual' }));
   }
 
   function listSnapshots() {
-    return queueWrite(() => loadSnapshotHistory(snapshotsPath).snapshots);
+    return queueWrite(async () => (await loadSnapshotHistory(snapshotsPath)).snapshots);
   }
 
   function restoreSnapshot(id, actor) {
-    return queueWrite(() => {
-      const history = loadSnapshotHistory(snapshotsPath);
+    return queueWrite(async () => {
+      const history = await loadSnapshotHistory(snapshotsPath);
       const target = history.snapshots.find(snapshot => snapshot.id === id);
       if (!target) return null;
 
-      const previousNames = loadNames(namesPath);
-      const rollback = saveSnapshot({
-        names: previousNames,
+      const rollback = await saveSnapshot({
+        names,
         actor,
         action: 'restore',
         targetId: id,
       });
-      writeJsonState(namesPath, target.names);
+      await writeJsonState(namesPath, target.names);
+      names = target.names;
       return { snapshot: target, rollback, names: target.names };
     });
   }
 
-  const saveGame = (userId, game) => daily.saveGame(loadNames(namesPath), userId, game);
+  const saveGame = (userId, game) => daily.saveGame(names, userId, game);
 
   async function finish(interaction, game) {
-    saveGame(interaction.user.id, game);
+    await saveGame(interaction.user.id, game);
     await interaction.reply({ embeds: [buildEmbed(game)], flags: MessageFlags.Ephemeral });
     // Post the spoiler-free result grid publicly.
     await interaction.followUp({ content: `<@${interaction.user.id}>\n${shareText(game)}`, allowedMentions: { users: [] } });
@@ -302,13 +298,13 @@ export function createFurdleFeature(client, {
       return;
     }
 
-    const names = loadNames(namesPath);
-    let game = daily.getGame(names, userId);
+    const dailyNames = names;
+    let game = await daily.getGame(dailyNames, userId);
 
     if (subcommand === 'start') {
       if (!game) {
-        game = createGame(daily.today(names).name);
-        daily.saveGame(names, userId, game);
+        game = createGame((await daily.today(dailyNames)).name);
+        await daily.saveGame(dailyNames, userId, game);
       }
       const note = game.status === 'playing'
         ? "Everyone gets the same name today. Spaces and symbols in names are ignored."
@@ -341,7 +337,7 @@ export function createFurdleFeature(client, {
     }
 
     applyGuess(game, guess);
-    saveGame(userId, game);
+    await saveGame(userId, game);
     if (game.status !== 'playing') {
       await finish(interaction, game);
       return;
@@ -355,7 +351,7 @@ export function createFurdleFeature(client, {
 
   function handleInteraction(interaction) {
     if (!interaction.isChatInputCommand() || interaction.commandName !== furdleCommand.name) return;
-    void handle(interaction).catch(error => {
+    return handle(interaction).catch(error => {
       console.error('Failed to handle /furdle:', error);
     });
   }
@@ -385,7 +381,7 @@ export function createFurdleFeature(client, {
   }
 
   function handleMessageCreate(message) {
-    void handleUpload(message).catch(error => {
+    return handleUpload(message).catch(error => {
       console.error('Failed to handle Furdle name upload:', error);
       void message.reply('Sorry, I could not read that file.').catch(() => {});
     });

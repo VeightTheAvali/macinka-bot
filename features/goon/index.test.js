@@ -79,7 +79,7 @@ test('increments and persists each user count independently', async () => {
   const statePath = path.join(directory, 'counts.json');
   try {
     const guild = createGuild(['123', '456']);
-    const feature = createGoonFeature({}, { statePath });
+    const feature = await createGoonFeature({}, { statePath });
     const first = createInteraction('goon', '123', guild);
     await feature.handleInteraction(first);
     assert.equal(first.deferred, true);
@@ -93,7 +93,7 @@ test('increments and persists each user count independently', async () => {
     await feature.handleInteraction(again);
     assert.match(again.replyPayload.content, /2/);
 
-    const restored = createGoonFeature({}, { statePath });
+    const restored = await createGoonFeature({}, { statePath });
     const afterRestart = createInteraction('goon', '123', guild);
     await restored.handleInteraction(afterRestart);
     assert.match(afterRestart.replyPayload.content, /3/);
@@ -107,7 +107,7 @@ test('records a UTC timestamp for each user count increment', async () => {
   const statePath = path.join(directory, 'counts.json');
   try {
     const guild = createGuild(['123', '456']);
-    const feature = createGoonFeature({}, { statePath });
+    const feature = await createGoonFeature({}, { statePath });
     await feature.handleInteraction(createInteraction('goon', '123', guild));
     await feature.handleInteraction(createInteraction('goon', '456', guild));
     await feature.handleInteraction(createInteraction('goon', '123', guild));
@@ -140,7 +140,7 @@ test('moderators can reset, decrease, increase, and set counts without changing 
       history,
     }));
     const guild = createGuild(['123', '456', '789']);
-    const feature = createGoonFeature({}, { statePath });
+    const feature = await createGoonFeature({}, { statePath });
 
     await feature.handleInteraction(createInteraction('goon', '999', guild, {
       subcommand: 'increase', targetId: '123', amount: 2,
@@ -169,7 +169,7 @@ test('restricts count changes to moderators and prevents decreasing below zero',
   try {
     writeFileSync(statePath, JSON.stringify({ counts: { 123: 1 }, history: {} }));
     const guild = createGuild(['123']);
-    const feature = createGoonFeature({}, { statePath });
+    const feature = await createGoonFeature({}, { statePath });
 
     const denied = createInteraction('goon', '999', guild, {
       subcommand: 'increase', targetId: '123', amount: 1, canModerate: false,
@@ -210,7 +210,7 @@ test('leaderboard sorts by count and registers both slash commands to the bot gu
         },
       },
     };
-    const feature = createGoonFeature(client, { statePath });
+    const feature = await createGoonFeature(client, { statePath });
     for (const [userId, count] of [['123', 2], ['456', 3]]) {
       for (let i = 0; i < count; i += 1) {
         await feature.handleInteraction(createInteraction('goon', userId, guild));
@@ -238,7 +238,7 @@ test('moves the top-gooner role to the new leaderboard leader', async () => {
   try {
     writeFileSync(statePath, JSON.stringify({ 123: 1, 456: 2 }));
     const guild = createGuild(['123', '456'], ['456']);
-    const feature = createGoonFeature({}, { statePath });
+    const feature = await createGoonFeature({}, { statePath });
 
     await feature.handleInteraction(createInteraction('goon', '123', guild));
 
@@ -264,7 +264,7 @@ test('does not fetch all members when the current leader already holds the only 
     guild.members.fetch = async () => {
       throw new Error('Fetching all members should not be necessary.');
     };
-    const feature = createGoonFeature({}, { statePath });
+    const feature = await createGoonFeature({}, { statePath });
 
     const interaction = createInteraction('goon', '123', guild);
     await feature.handleInteraction(interaction);
@@ -307,7 +307,7 @@ test('everyone tied for first place gets the crown', () => {
 test('an empty leaderboard explains how to get started', async () => {
   const directory = createStateDirectory();
   try {
-    const feature = createGoonFeature({}, { statePath: path.join(directory, 'counts.json') });
+    const feature = await createGoonFeature({}, { statePath: path.join(directory, 'counts.json') });
     const leaderboard = createInteraction('leaderboard');
     await feature.handleInteraction(leaderboard);
     assert.match(leaderboard.replyPayload.content, /leaderboard is empty/);

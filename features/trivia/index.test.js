@@ -49,7 +49,7 @@ test('posts once a day after the post time and accepts button answers', async ()
       guild: { channels: { cache: { find: () => undefined } } },
     };
     let clock = new Date('2026-12-14T10:00:00Z'); // 11:00 in Prague
-    const feature = createTriviaFeature({ channels: { fetch: async () => channel } }, {
+    const feature = await createTriviaFeature({ channels: { fetch: async () => channel } }, {
       statePath: path.join(dir, 's.json'), channelId: '', postTime: '12:00', random: () => 0.5,
       getQuestion: async () => QUESTION, now: () => clock,
     });

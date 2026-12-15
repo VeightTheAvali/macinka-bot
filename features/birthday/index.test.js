@@ -8,7 +8,7 @@ import { importBirthdayCsvFile } from './import-csv.js';
 
 const CSV_HEADER = 'UserId,Username,DisplayName,Nickname,MonthDayDisp,Month,Day,TimeZone';
 
-function setup(t, {
+async function setup(t, {
   members = {},
   initialTime = '2026-01-15T00:30:00.000Z',
   roleId = '',
@@ -58,7 +58,7 @@ function setup(t, {
     send: async () => {},
   };
   const client = { channels: { fetch: async () => homeChannel } };
-  const feature = createBirthdayFeature(client, {
+  const feature = await createBirthdayFeature(client, {
     statePath,
     channelId: 'birthday-channel',
     roleId,
@@ -74,7 +74,7 @@ function setup(t, {
   };
 }
 
-test('imports BirthdayBot CSV rows and merges them without losing existing members', t => {
+test('imports BirthdayBot CSV rows and merges them without losing existing members', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'birthday-import-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const csvPath = join(directory, 'birthdays.csv');
@@ -87,7 +87,7 @@ test('imports BirthdayBot CSV rows and merges them without losing existing membe
     + '"123","old-user","Old Name",,Jan-02,1,2,\r\n'
     + '"987654321098765432","user","Name, With Comma",,Feb-29,2,29,"Europe/Prague"\r\n');
 
-  const result = importBirthdayCsvFile(csvPath, statePath);
+  const result = await importBirthdayCsvFile(csvPath, statePath);
   const state = JSON.parse(readFileSync(statePath, 'utf8'));
 
   assert.deepEqual(result, { imported: 2, added: 1, updated: 1 });
@@ -105,7 +105,7 @@ test('imports BirthdayBot CSV rows and merges them without losing existing membe
 });
 
 test('announces each birthday once per local year using each member timezone', async t => {
-  const { feature, announcements, statePath, setTime } = setup(t, {
+  const { feature, announcements, statePath, setTime } = await setup(t, {
     members: {
       '123456789012345678': { month: 1, day: 15, timeZone: 'Europe/Bratislava' },
       '987654321098765432': { month: 1, day: 15, timeZone: 'America/Los_Angeles' },
@@ -122,7 +122,7 @@ test('announces each birthday once per local year using each member timezone', a
   assert.equal(announcements.length, 2);
   assert.match(announcements[1].embeds[0].data.description, /<@987654321098765432>/);
 
-  const restarted = setup(t, {
+  const restarted = await setup(t, {
     members: JSON.parse(readFileSync(statePath, 'utf8')).members,
     initialTime: '2026-01-15T09:00:00.000Z',
   });
@@ -131,7 +131,7 @@ test('announces each birthday once per local year using each member timezone', a
 });
 
 test('adds the optional birthday role on the birthday and removes it the following day', async t => {
-  const { feature, roleChanges, setTime } = setup(t, {
+  const { feature, roleChanges, setTime } = await setup(t, {
     members: { '123456789012345678': { month: 1, day: 15, timeZone: 'Europe/Prague' } },
     roleId: 'cake-role',
   });

@@ -35,12 +35,12 @@ function milestoneEmoji(number) {
   return '✅';
 }
 
-export function createCountingFeature(client, {
+export async function createCountingFeature(client, {
   statePath = STATE_PATH,
   channelId = CHANNELS.counting,
   random = Math.random,
 } = {}) {
-  const saved = readJsonState(statePath);
+  const saved = await readJsonState(statePath);
   const state = { ...emptyCountingState(), ...(saved && typeof saved === 'object' ? saved : {}) };
   let queue = Promise.resolve();
 
@@ -54,7 +54,7 @@ export function createCountingFeature(client, {
     if (number === null) return;
     const previous = state.current;
     const result = applyCount(state, message.author.id, number);
-    writeJsonState(statePath, state);
+    await writeJsonState(statePath, state);
 
     if (result.ok) {
       await message.react(result.record && result.streak > 1 && result.streak % 10 === 0 ? '🏆' : milestoneEmoji(number));

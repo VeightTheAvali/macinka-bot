@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createQuoteBoardFeature, quoteContent } from './index.js';
 
-function setup() {
+async function setup() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'quotes-'));
   const sent = [];
   const edits = [];
@@ -36,12 +36,12 @@ function setup() {
     message: target,
     users: { fetch: async () => new Map(userIds.map(id => [id, { id, bot: id === 'bot' }])) },
   });
-  const feature = createQuoteBoardFeature({}, { statePath: path.join(dir, 'state.json'), quotesChannelId: '', threshold: 3 });
+  const feature = await createQuoteBoardFeature({}, { statePath: path.join(dir, 'state.json'), quotesChannelId: '', threshold: 3 });
   return { dir, sent, edits, board, message, reactionFrom, feature };
 }
 
 test('posts a message after three fire reactions, then updates the count', async () => {
-  const { dir, sent, edits, feature, reactionFrom } = setup();
+  const { dir, sent, edits, feature, reactionFrom } = await setup();
   try {
     await feature.handleReactionAdd(reactionFrom(['author']));
     assert.equal(sent.length, 0, "the author's own fire reaction doesn't count");
@@ -61,7 +61,7 @@ test('posts a message after three fire reactions, then updates the count', async
 });
 
 test('ignores other emoji and messages in the quotes channel', async () => {
-  const { dir, sent, feature, reactionFrom, message, board } = setup();
+  const { dir, sent, feature, reactionFrom, message, board } = await setup();
   try {
     await feature.handleReactionAdd(reactionFrom(['u1'], '😂'));
     await feature.handleReactionAdd(reactionFrom(['u1'], '🔥', { ...message, channel: board, channelId: 'board' }));
@@ -72,7 +72,7 @@ test('ignores other emoji and messages in the quotes channel', async () => {
 });
 
 test('only accepts plain text outside the excluded category', async () => {
-  const { dir, sent, feature, reactionFrom, message } = setup();
+  const { dir, sent, feature, reactionFrom, message } = await setup();
   try {
     const excludedCategoryMessage = {
       ...message,

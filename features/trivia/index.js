@@ -74,7 +74,7 @@ export function buildRevealEmbed(round) {
     .setFooter({ text: 'Closed' });
 }
 
-export function createTriviaFeature(client, {
+export async function createTriviaFeature(client, {
   statePath = STATE_PATH,
   channelId = CHANNELS.trivia,
   postTime = TRIVIA_POST_TIME,
@@ -82,15 +82,15 @@ export function createTriviaFeature(client, {
   getQuestion = fetchQuestion,
   now = () => new Date(),
 } = {}) {
-  const saved = readJsonState(statePath);
+  const saved = await readJsonState(statePath);
   const state = {
     current: saved?.current ?? null,
     scores: saved?.scores && typeof saved.scores === 'object' ? saved.scores : {},
   };
   let posting = null;
 
-  function save() {
-    writeJsonState(statePath, state);
+  async function save() {
+    await writeJsonState(statePath, state);
   }
 
   async function homeChannel() {
@@ -138,7 +138,7 @@ export function createTriviaFeature(client, {
     round.messageId = message.id;
     round.channelId = channel.id;
     state.current = round;
-    save();
+    await save();
     console.log(`Posted the trivia question for ${date}.`);
     return round;
   }
@@ -172,7 +172,7 @@ export function createTriviaFeature(client, {
       await interaction.reply({ content: 'You already answered today. Come back tomorrow!', flags: MessageFlags.Ephemeral });
       return;
     }
-    save();
+    await save();
     const text = result.status === 'correct'
       ? `✅ Correct! +${result.points} pt${result.first ? ' (first!)' : ''}. Streak: ${result.streak} day${result.streak === 1 ? '' : 's'}.`
       : '❌ Wrong. The answer is revealed with the next question.';

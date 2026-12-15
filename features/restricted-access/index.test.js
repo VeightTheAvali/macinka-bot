@@ -6,7 +6,7 @@ import test from 'node:test';
 import { CHANNELS, COMMANDS } from '../../lib/config.js';
 import { createRestrictedAccessFeature, restrictedAccessCommand } from './index.js';
 
-function setup(t) {
+async function setup(t) {
   const directory = mkdtempSync(join(tmpdir(), 'restricted-access-'));
   const statePath = join(directory, 'requests.json');
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -71,7 +71,7 @@ function setup(t) {
       fetch: async id => ({ send: async message => dms.push({ id, message }) }),
     },
   };
-  const feature = createRestrictedAccessFeature(client, {
+  const feature = await createRestrictedAccessFeature(client, {
     statePath,
     requestChannelId: 'request-channel',
     gatedChannelIds: ['gated-channel'],
@@ -83,42 +83,58 @@ function setup(t) {
 
 function requestInteraction(guild, id = 'request-1') {
   const replies = [];
+  const interaction = {
+    id,
+    guild,
+    user: { id: 'member' },
+    commandName: COMMANDS.restrictedAccess,
+    isButton: () => false,
+    isChatInputCommand: () => true,
+    options: { getSubcommand: () => 'request' },
+    deferred: false,
+    replied: false,
+    deferReply: async () => { interaction.deferred = true; },
+    editReply: async payload => replies.push(payload),
+    reply: async payload => {
+      interaction.replied = true;
+      replies.push(payload);
+    },
+  };
   return {
     replies,
-    interaction: {
-      id,
-      guild,
-      user: { id: 'member' },
-      commandName: COMMANDS.restrictedAccess,
-      isButton: () => false,
-      isChatInputCommand: () => true,
-      options: { getSubcommand: () => 'request' },
-      reply: async payload => replies.push(payload),
-    },
+    interaction,
   };
 }
 
 function reviewInteraction(guild, customId, userId, memberRoleIds = []) {
   const replies = [];
   const edits = [];
+  const interaction = {
+    deferred: false,
+    replied: false,
+    guild,
+    user: { id: userId },
+    member: { roles: { cache: { has: id => memberRoleIds.includes(id) } } },
+    customId,
+    isButton: () => true,
+    isChatInputCommand: () => false,
+    message: { edit: async payload => edits.push(payload) },
+    deferReply: async () => { interaction.deferred = true; },
+    editReply: async payload => replies.push(payload),
+    reply: async payload => {
+      interaction.replied = true;
+      replies.push(payload);
+    },
+  };
   return {
     replies,
     edits,
-    interaction: {
-      guild,
-      user: { id: userId },
-      member: { roles: { cache: { has: id => memberRoleIds.includes(id) } } },
-      customId,
-      isButton: () => true,
-      isChatInputCommand: () => false,
-      message: { edit: async payload => edits.push(payload) },
-      reply: async payload => replies.push(payload),
-    },
+    interaction,
   };
 }
 
 test('requests are sent for moderator review without assigning the role', async t => {
-  const { feature, guild, assignedRoles, sentRequests } = setup(t);
+  const { feature, guild, assignedRoles, sentRequests } = await setup(t);
   const { interaction, replies } = requestInteraction(guild);
 
   await feature.handleInteraction(interaction);
@@ -130,7 +146,7 @@ test('requests are sent for moderator review without assigning the role', async 
 });
 
 test('only the owner or moderator role can approve, and approval grants and logs the role', async t => {
-  const { feature, guild, assignedRoles, moderators, dms, statePath } = setup(t);
+  const { feature, guild, assignedRoles, moderators, dms, statePath } = await setup(t);
   await feature.handleInteraction(requestInteraction(guild).interaction);
 
   const unauthorized = reviewInteraction(guild, 'restricted-access:approve:request-1', 'member');
@@ -146,6 +162,7 @@ test('only the owner or moderator role can approve, and approval grants and logs
   assert.equal(feature.requests['request-1'].status, 'approved');
   assert.equal(feature.requests['request-1'].reviewedBy, 'moderator');
   assert.equal(typeof feature.requests['request-1'].reviewedAt, 'number');
+  assert.equal(approved.interaction.deferred, true);
   assert.equal(JSON.parse(readFileSync(statePath, 'utf8')).requests['request-1'].reviewedBy, 'moderator');
   assert.equal(dms[0].id, 'member');
   assert.match(dms[0].message, /approved/);
@@ -154,7 +171,7 @@ test('only the owner or moderator role can approve, and approval grants and logs
 });
 
 test('denial records the moderator and notifies the member without assigning the role', async t => {
-  const { feature, guild, assignedRoles, dms } = setup(t);
+  const { feature, guild, assignedRoles, dms } = await setup(t);
   await feature.handleInteraction(requestInteraction(guild).interaction);
   const denied = reviewInteraction(guild, 'restricted-access:deny:request-1', 'owner');
 
@@ -171,7 +188,7 @@ test('uses the configurable restricted-access command name', () => {
 });
 
 test('initialization applies access and moderator channel overwrites without assigning the role', async t => {
-  const { feature, assignedRoles, overwrites } = setup(t);
+  const { feature, assignedRoles, overwrites } = await setup(t);
 
   await feature.initialize();
 
