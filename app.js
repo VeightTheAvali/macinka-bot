@@ -22,6 +22,7 @@ import { createHangmanFeature } from './features/hangman/index.js';
 import { createTriviaFeature } from './features/trivia/index.js';
 import { createDuelFeature } from './features/duel/index.js';
 import { createBirthdayFeature } from './features/birthday/index.js';
+import { createRestrictedAccessFeature } from './features/restricted-access/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
@@ -87,6 +88,7 @@ const hangman = createHangmanFeature(client);
 const trivia = createTriviaFeature(client);
 const duel = createDuelFeature(client, { goon });
 const birthday = createBirthdayFeature(client);
+const restrictedAccess = createRestrictedAccessFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -111,6 +113,7 @@ const interactionHandlers = [
     void duel.handleInteraction(interaction);
   },
   birthday.handleInteraction,
+  restrictedAccess.handleInteraction,
 ];
 let shutdownMonitor;
 let shutdownPromise;
@@ -186,6 +189,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void birthday.initialize().catch(error => {
       console.error('Failed to initialize birthday command:', error);
+    });
+    void restrictedAccess.initialize().catch(error => {
+      console.error('Failed to initialize restricted access:', error);
     });
     twitter.initialize();
     githubUpdates.initialize();

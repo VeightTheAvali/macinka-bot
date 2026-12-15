@@ -56,6 +56,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
 | `/birthday remove` | Removes your saved birthday. | Everyone |
 | `/birthday list` | Shows the next 20 community birthdays. | Everyone |
+| `/nsfw-irl request` | Requests restricted-channel access; the owner or a configured moderator must approve it. | Everyone |
 
 ## Automatic features
 
@@ -68,6 +69,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Welcome cards:** Greet new members with a generated card or an embed fallback.
 - **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
 - **Birthdays:** Announce each saved birthday once per member-local year. An optional birthday role is removed after the member's local birthday ends.
+- **Restricted access:** Members request access with the configured command; the owner or configured moderator role can approve or deny from the private request channel. Decisions are recorded, and the bot configures the gated channel's access-role and moderator overwrites.
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
 - **Server activity:** Count messages by member, hour, weekday, and channel.
 - **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
@@ -157,6 +159,8 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `CHANNELS.wordleOutput` | Wordle statistics board and Furdle command registration. |
 | `CHANNELS.twitterOutput` | New X post announcements. |
 | `CHANNELS.adminAlerts` | Bot errors and RAM reports only. |
+| `CHANNELS.restrictedAccessRequests` | Private channel where restricted-access requests are reviewed. |
+| `CHANNELS.restrictedAccess` | Channel restricted to the approved access role. |
 | `CHANNELS.botStatus` | Sticky online/offline status. |
 | `CHANNELS.botUpdates` | GitHub updates; empty discovers a channel named like `bot-updates`. |
 | `CHANNELS.modLog` | Moderation log; empty discovers `mod-log`, or disables logging if none exists. |
@@ -167,6 +171,9 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `CHANNELS.birthday` | Birthday announcements; empty discovers a text channel named `birthday` or `birthdays`. |
 | `ROLE_IDS.topGooner` | Role assigned to the current Goon leaderboard leader; keep it below the bot's highest role. |
 | `ROLE_IDS.birthday` | Optional role assigned on a member's birthday and removed the following local day; keep it below the bot's highest role. |
+| `ROLE_IDS.restrictedAccess` | Existing role granted only after owner/moderator approval; keep it below the bot's highest role. |
+| `ROLE_IDS.restrictedAccessModerators` | Role allowed to approve or deny restricted-access requests. |
+| `COMMANDS.restrictedAccess` | Slash-command name for requesting restricted access (default: `nsfw-irl`). |
 | `DEVELOPER_ROLE_NAME` | Role allowed to use `/devstats` (default: `Developer`). |
 
 ## Bot permissions
@@ -203,6 +210,7 @@ Runtime state is stored as local JSON files in the project root. Back these up i
 | `.github-updates-state.json` | Git branch heads already processed. |
 | `.goon-counter.json` | Goon counts and usage history. |
 | `.moderation-warnings.json` | Saved member warnings. |
+| `.restricted-access-requests.json` | Restricted-access request decisions and moderator audit details. |
 | `.quote-board.json` | Messages saved to the quote board and their reaction counts. |
 | `.reminders.json` | Scheduled reminders and repeat settings. |
 | `.server-stats.json` | Per-member and per-channel activity totals. |

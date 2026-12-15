@@ -18,6 +18,7 @@ start.bat
 stop.bat
 .reminders.json
 .moderation-warnings.json
+.restricted-access-requests.json
 features/twitter/accounts.json
 restart.bat
 .server-stats.json
