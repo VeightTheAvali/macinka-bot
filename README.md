@@ -53,6 +53,9 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/trivia leaderboard` | Shows Trivia rankings. | Everyone |
 | `/trivia new` | Closes today's question and posts another. | Manage Messages |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
+| `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
+| `/birthday remove` | Removes your saved birthday. | Everyone |
+| `/birthday list` | Shows the next 20 community birthdays. | Everyone |
 
 ## Automatic features
 
@@ -64,6 +67,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Counting:** Validate each count, react to correct or incorrect turns, and maintain the record and rankings.
 - **Welcome cards:** Greet new members with a generated card or an embed fallback.
 - **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
+- **Birthdays:** Announce each saved birthday once per member-local year. An optional birthday role is removed after the member's local birthday ends.
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
 - **Server activity:** Count messages by member, hour, weekday, and channel.
 - **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
@@ -113,6 +117,14 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    npm start
    ```
 
+To import a BirthdayBot CSV export once, run this before starting the bot (replace the path with your CSV location):
+
+```sh
+npm run birthdays:import -- "C:\path\to\birthdaybot-export.csv"
+```
+
+The importer merges records by Discord user ID, preserving existing announcement history and saved timezones when the CSV timezone is blank. It ignores usernames and display names. Birthday data is written to the local, git-ignored `.birthdays.json`; back it up privately if needed.
+
 For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, then configure a GitHub `push` webhook using `application/json`, the same secret, and a publicly reachable HTTPS payload URL ending in `/github-webhook`. If using the local batch scripts, `stop.bat` posts the offline status before stopping the bot.
 
 ## Configuration
@@ -152,7 +164,9 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `CHANNELS.counting` | Counting game; empty discovers `counting` or `pocitani`. |
 | `CHANNELS.welcome` | Welcome cards; empty uses the system channel, then `welcome` or `vitejte`. |
 | `CHANNELS.trivia` | Daily Trivia; empty discovers `trivia` or `kviz`, then uses the Wordle output channel. |
+| `CHANNELS.birthday` | Birthday announcements; empty discovers a text channel named `birthday` or `birthdays`. |
 | `ROLE_IDS.topGooner` | Role assigned to the current Goon leaderboard leader; keep it below the bot's highest role. |
+| `ROLE_IDS.birthday` | Optional role assigned on a member's birthday and removed the following local day; keep it below the bot's highest role. |
 | `DEVELOPER_ROLE_NAME` | Role allowed to use `/devstats` (default: `Developer`). |
 
 ## Bot permissions
@@ -172,7 +186,7 @@ Invite the bot with the `bot` and `applications.commands` scopes. Grant the perm
 - Kick Members
 - Moderate Members
 
-Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role; keep that role below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content and Server Members gateway intents; enable them in the Developer Portal.
+Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role and, if configured, the birthday role; keep both roles below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content and Server Members gateway intents; enable them in the Developer Portal.
 
 ## Data files
 
@@ -181,6 +195,7 @@ Runtime state is stored as local JSON files in the project root. Back these up i
 | File | Stores |
 | --- | --- |
 | `.bot-status-state.json` | Status message ID, online state, and heartbeat. |
+| `.birthdays.json` | Member birthday month/day, optional timezone, and announcement/role history. |
 | `.city-of-day-state.json` | Most recently posted city and date. |
 | `.counting-state.json` | Current count, record, and member rankings. |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |

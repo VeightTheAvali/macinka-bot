@@ -11,6 +11,7 @@ start.bat
 .github-updates-state.json
 .furdle-daily.json
 .bot-status-state.json
+.birthdays.json
 .bot-shutdown-request
 .bot-process-id
 .ngrok-process-id

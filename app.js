@@ -21,6 +21,7 @@ import { createWelcomeFeature } from './features/welcome/index.js';
 import { createHangmanFeature } from './features/hangman/index.js';
 import { createTriviaFeature } from './features/trivia/index.js';
 import { createDuelFeature } from './features/duel/index.js';
+import { createBirthdayFeature } from './features/birthday/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
@@ -85,6 +86,7 @@ const welcome = createWelcomeFeature(client);
 const hangman = createHangmanFeature(client);
 const trivia = createTriviaFeature(client);
 const duel = createDuelFeature(client, { goon });
+const birthday = createBirthdayFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -108,6 +110,7 @@ const interactionHandlers = [
   interaction => {
     void duel.handleInteraction(interaction);
   },
+  birthday.handleInteraction,
 ];
 let shutdownMonitor;
 let shutdownPromise;
@@ -126,6 +129,9 @@ async function runDailyPosts() {
   await weather.checkSchedule();
   await cityOfDay.checkSchedule();
   await trivia.checkSchedule();
+  await birthday.checkSchedule().catch(error => {
+    console.error('Failed to check birthday schedule:', error);
+  });
 }
 
 client.once(Events.ClientReady, readyClient => {
@@ -177,6 +183,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void duel.initialize().catch(error => {
       console.error('Failed to initialize duel command:', error);
+    });
+    void birthday.initialize().catch(error => {
+      console.error('Failed to initialize birthday command:', error);
     });
     twitter.initialize();
     githubUpdates.initialize();
