@@ -41,6 +41,7 @@ export function createHelpFeature(client) {
         { name: '/hangman start|guess|stop', value: 'Hangman in this channel with Czech or English words. Anyone can guess a letter or the whole word; accents do not matter.' },
         { name: '/trivia today|leaderboard', value: 'Answer the daily trivia question (one try a day) or see the top players.' },
         { name: '/duel', value: 'Challenge someone to rock paper scissors or a coin flip, optionally betting goon points.' },
+        { name: '/event create|list|edit|kick|cancel', value: 'Plan a hangout with limited spots. People join, leave or say maybe with buttons; a waitlist fills free spots and everyone going is pinged an hour before.' },
         { name: '/e621', value: 'Post a random e621 image, optionally by tags. Only safe-rated posts outside NSFW channels.' },
         { name: 'Moderators', value: '/ban, /unban, /kick, /timeout, /untimeout, /warn, /warnings, /unwarn, /purge, /slowmode, /lock, /unlock. Only shown to members with the matching permission.' },
       );

@@ -57,6 +57,11 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/birthday remove` | Removes your saved birthday. | Everyone |
 | `/birthday list` | Shows the next 20 community birthdays. | Everyone |
 | `/nsfw-irl request` | Requests restricted-channel access; the owner or a configured moderator must approve it. | Everyone |
+| `/event create` | Plans a hangout with a time, number of spots, place and details; the host takes the first spot. | Everyone |
+| `/event list` | Shows upcoming events. | Everyone |
+| `/event edit` | Changes an event's title, time, spots, place or details. | Host or Manage Events |
+| `/event kick` | Removes someone from an event. | Host or Manage Events |
+| `/event cancel` | Cancels an event and DMs everyone signed up. | Host or Manage Events |
 | `/e621` | Posts a random e621 image, optionally by tags; outside NSFW channels only safe-rated posts. | Everyone |
 | `/sticky set` | Creates or replaces a Markdown sticky message for a channel and duration. | Manage Messages or server owner |
 | `/sticky remove` | Removes a channel's sticky message. | Manage Messages or server owner |
@@ -74,6 +79,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Birthdays:** Announce each saved birthday once per member-local year. An optional birthday role is removed after the member's local birthday ends.
 - **Restricted access:** Members request access with the configured command; the owner or configured moderator role can approve or deny from the private request channel. Decisions are recorded, and the bot configures the gated channel's access-role and moderator overwrites.
 - **Sticky messages:** Moderators or the owner can set a Markdown message for a channel; it is reposted after each human message and removed when its configured duration expires.
+- **Events:** Event posts have Join, Maybe and Leave buttons. When the spots are full, people go on a waitlist and are DMed when a spot opens. Everyone with a spot is pinged an hour before; buttons are removed six hours after the start.
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
 - **Server activity:** Count messages by member, hour, weekday, and channel.
 - **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
@@ -223,6 +229,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.birthdays.json` | Member birthday month/day, optional timezone, and announcement/role history. |
 | `.city-of-day-state.json` | Most recently posted city and date. |
 | `.counting-state.json` | Current count, record, and member rankings. |
+| `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |
 | `.furdle-name-history.json` | The latest 20 Furdle name-list snapshots and add/restore audit details. |

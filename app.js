@@ -25,6 +25,7 @@ import { createBirthdayFeature } from './features/birthday/index.js';
 import { createRestrictedAccessFeature } from './features/restricted-access/index.js';
 import { createStickyFeature } from './features/sticky/index.js';
 import { createE621Feature } from './features/e621/index.js';
+import { createEventFeature } from './features/event/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
@@ -96,6 +97,7 @@ const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
 const e621 = createE621Feature(client);
+const event = await createEventFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -213,6 +215,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void e621.initialize().catch(error => {
       console.error('Failed to initialize e621 command:', error);
+    });
+    void event.initialize().catch(error => {
+      console.error('Failed to initialize event command:', error);
     });
     twitter.initialize();
     githubUpdates.initialize();
