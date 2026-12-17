@@ -42,7 +42,7 @@ export function createHelpFeature(client) {
         { name: '/duel', value: 'Challenge someone to rock paper scissors or a coin flip, optionally betting goon points.' },
         { name: '/event create|list|edit|kick|cancel', value: 'Plan a hangout with limited spots. People join, leave or say maybe with buttons; a waitlist fills free spots and everyone going is pinged an hour before.' },
         { name: '/voice name|limit|transfer|claim', value: 'Join the "Join to create" voice channel to get your own temporary channel, then rename it, set a user limit or hand it over. It disappears when empty.' },
-        { name: '/e621', value: 'Post a random e621 image, optionally by tags. Only safe-rated posts outside NSFW channels.' },
+        { name: '/e621', value: 'Post a random e621 image, optionally by tags. Only works in the e621 channels.' },
         { name: 'Moderators', value: '/ban, /unban, /kick, /timeout, /untimeout, /warn, /warnings, /unwarn, /purge, /slowmode, /lock, /unlock, /nsfw-activity. Only shown to members with the matching permission.' },
       );
 

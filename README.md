@@ -68,7 +68,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/voice limit` | Sets your channel's user limit (0 = none). | Channel owner |
 | `/voice transfer` | Gives your channel to someone in it. | Channel owner |
 | `/voice claim` | Takes over a channel whose owner has left. | Members in the channel |
-| `/e621` | Posts a random e621 image, optionally by tags; outside NSFW channels only safe-rated posts. | Everyone |
+| `/e621` | Posts a random e621 image, optionally by tags. Only works in the channels listed in `E621_CHANNEL_IDS`. | Everyone |
 | `/nsfw-activity exempt` / `unexempt` | Exempts a member from NSFW-role inactivity removal, or removes the exemption. | Manage Roles |
 | `/nsfw-activity check` / `exemptions` | Shows a member's last activity, or lists exempt members. | Manage Roles |
 | `/sticky set` | Creates or replaces a Markdown sticky message for a channel and duration. | Manage Messages or server owner |
@@ -217,6 +217,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `CHANNELS.trivia` | Daily Trivia; empty discovers `trivia` or `kviz`, then uses the Wordle output channel. |
 | `CHANNELS.birthday` | Birthday announcements; empty discovers a text channel named `birthday` or `birthdays`. |
 | `CHANNELS.voiceCreate` | Voice channel members join to get a temporary channel; empty discovers one named like `Join to create` or `Vytvořit`. |
+| `E621_CHANNEL_IDS` | Channels (and their threads) where `/e621` works; anywhere else it refuses. |
 | `ROLE_IDS.topGooner` | Role assigned to the current Goon leaderboard leader; keep it below the bot's highest role. |
 | `ROLE_IDS.birthday` | Optional role assigned on a member's birthday and removed the following local day; keep it below the bot's highest role. |
 | `ROLE_IDS.restrictedAccess` | Existing role granted only after owner/moderator approval; keep it below the bot's highest role. |

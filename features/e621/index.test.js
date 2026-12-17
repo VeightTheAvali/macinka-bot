@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HARD_BLACKLIST, buildPostEmbed, buildTags, createE621Feature, pickPost } from './index.js';
+import { HARD_BLACKLIST, buildPostEmbed, buildTags, createE621Feature, isAllowedChannel, pickPost } from './index.js';
 
 test('outside NSFW channels the search is forced to safe and rating tags are dropped', () => {
   const tags = buildTags('Wolf rating:e order:score', { nsfw: false, blacklist: ['gore'] }).split(' ');
@@ -58,4 +58,28 @@ test('requests send a User-Agent and are spaced at least a second apart', async 
   assert.match(calls[0][1].headers['User-Agent'], /macinka-bot/);
   assert.match(decodeURIComponent(calls[1][0]), /fox/);
   assert.deepEqual(slept, [1000]);
+});
+
+test('only the configured channels and their threads are allowed', () => {
+  assert.ok(isAllowedChannel({ id: 'a' }, ['a']));
+  assert.ok(isAllowedChannel({ id: 'thread', parentId: 'a' }, ['a']));
+  assert.equal(isAllowedChannel({ id: 'b' }, ['a']), false);
+  assert.equal(isAllowedChannel(null, ['a']), false);
+});
+
+test('the command refuses other channels without calling e621', async () => {
+  let fetched = false;
+  const feature = createE621Feature({}, { allowedChannelIds: ['a'], fetch: async () => { fetched = true; } });
+  let reply;
+  feature.handleInteraction({
+    isChatInputCommand: () => true,
+    commandName: 'e621',
+    channel: { id: 'b', nsfw: true },
+    options: { getString: () => null },
+    reply: async payload => { reply = payload; },
+    deferReply: async () => { throw new Error('should not defer'); },
+  });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.match(reply.content, /only works in <#a>/);
+  assert.equal(fetched, false);
 });

@@ -1,5 +1,5 @@
-import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
-import { CHANNELS } from '../../lib/config.js';
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { CHANNELS, E621_CHANNEL_IDS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 
 const API_URL = 'https://e621.net/posts.json';
@@ -18,7 +18,7 @@ const EXTRA_BLACKLIST = (process.env.E621_BLACKLIST || '').split(/[\s,]+/).map(t
 
 export const e621Command = new SlashCommandBuilder()
   .setName('e621')
-  .setDescription('Post a random e621 image (safe-rated outside NSFW channels)')
+  .setDescription('Post a random e621 image (only in the e621 channels)')
   .addStringOption(option => option
     .setName('tags')
     .setDescription('Space-separated tags, e.g. wolf solo')
@@ -74,7 +74,12 @@ export function buildPostEmbed(post, requestedTags) {
   return embed;
 }
 
-export function createE621Feature(client, { fetch: fetchImpl = globalThis.fetch, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+export function isAllowedChannel(channel, allowedIds = E621_CHANNEL_IDS) {
+  if (!channel) return false;
+  return allowedIds.includes(channel.id) || allowedIds.includes(channel.parentId);
+}
+
+export function createE621Feature(client, { allowedChannelIds = E621_CHANNEL_IDS, fetch: fetchImpl = globalThis.fetch, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   let nextRequestAt = 0;
   let queue = Promise.resolve();
 
@@ -108,6 +113,14 @@ export function createE621Feature(client, { fetch: fetchImpl = globalThis.fetch,
     const input = interaction.options.getString('tags') ?? '';
     // Threads inherit the NSFW flag from their parent channel.
     const channel = interaction.channel;
+    if (!isAllowedChannel(channel, allowedChannelIds)) {
+      await interaction.reply({
+        content: `/e621 only works in ${allowedChannelIds.map(id => `<#${id}>`).join(', ')}.`,
+        flags: MessageFlags.Ephemeral,
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
     const nsfw = Boolean(channel?.nsfw ?? channel?.parent?.nsfw);
     await interaction.deferReply();
     try {
