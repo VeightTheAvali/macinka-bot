@@ -26,6 +26,7 @@ import { createRestrictedAccessFeature } from './features/restricted-access/inde
 import { createStickyFeature } from './features/sticky/index.js';
 import { createE621Feature } from './features/e621/index.js';
 import { createEventFeature } from './features/event/index.js';
+import { createNsfwInactivityFeature } from './features/nsfw-inactivity/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
@@ -57,6 +58,7 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMessageReactions,
+    GatewayIntentBits.GuildVoiceStates,
   ],
   // Needed to hear about edits, deletions and reactions on messages sent before this run.
   partials: [Partials.Message, Partials.Reaction, Partials.User],
@@ -98,6 +100,7 @@ const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
 const e621 = createE621Feature(client);
 const event = await createEventFeature(client);
+const nsfwInactivity = await createNsfwInactivityFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -219,6 +222,9 @@ client.once(Events.ClientReady, readyClient => {
     void event.initialize().catch(error => {
       console.error('Failed to initialize event command:', error);
     });
+    void nsfwInactivity.initialize().catch(error => {
+      console.error('Failed to initialize NSFW inactivity:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore().catch(error => {
@@ -263,6 +269,9 @@ client.on(Events.MessageReactionAdd, quoteBoard.handleReactionAdd);
 client.on(Events.MessageReactionRemove, quoteBoard.handleReactionRemove);
 client.on(Events.MessageCreate, counting.handleMessageCreate);
 client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
+client.on(Events.MessageCreate, nsfwInactivity.handleMessageCreate);
+client.on(Events.MessageReactionAdd, nsfwInactivity.handleReactionAdd);
+client.on(Events.VoiceStateUpdate, nsfwInactivity.handleVoiceStateUpdate);
 client.on(Events.InteractionCreate, interaction => {
   for (const handleInteraction of interactionHandlers) handleInteraction(interaction);
 });
@@ -321,6 +330,11 @@ async function stopBot() {
       await stats.flush();
     } catch (error) {
       console.error('Failed to save server stats before shutdown:', error);
+    }
+    try {
+      await nsfwInactivity.flush();
+    } catch (error) {
+      console.error('Failed to save NSFW activity before shutdown:', error);
     }
     try {
       await botStatus.stop();

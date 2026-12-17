@@ -63,6 +63,8 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/event kick` | Removes someone from an event. | Host or Manage Events |
 | `/event cancel` | Cancels an event and DMs everyone signed up. | Host or Manage Events |
 | `/e621` | Posts a random e621 image, optionally by tags; outside NSFW channels only safe-rated posts. | Everyone |
+| `/nsfw-activity exempt` / `unexempt` | Exempts a member from NSFW-role inactivity removal, or removes the exemption. | Manage Roles |
+| `/nsfw-activity check` / `exemptions` | Shows a member's last activity, or lists exempt members. | Manage Roles |
 | `/sticky set` | Creates or replaces a Markdown sticky message for a channel and duration. | Manage Messages or server owner |
 | `/sticky remove` | Removes a channel's sticky message. | Manage Messages or server owner |
 
@@ -78,6 +80,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
 - **Birthdays:** Announce each saved birthday once per member-local year. An optional birthday role is removed after the member's local birthday ends.
 - **Restricted access:** Members request access with the configured command; the owner or configured moderator role can approve or deny from the private request channel. Decisions are recorded, and the bot configures the gated channel's access-role and moderator overwrites.
+- **NSFW role inactivity:** Messages, reactions and joining voice count as activity. Members holding the NSFW role or the restricted IRL role lose them after `NSFW_INACTIVE_DAYS` without activity, get a DM warning `NSFW_WARN_DAYS` before, and are told how to get them back (the IRL role needs approval again). Removals are posted to the mod log. Bots and exempt members are skipped; with no history yet (first run or a new holder), counting starts from that moment.
 - **Sticky messages:** Moderators or the owner can set a Markdown message for a channel; it is reposted after each human message and removed when its configured duration expires.
 - **Events:** Event posts have Join, Maybe and Leave buttons. When the spots are full, people go on a waitlist and are DMed when a spot opens. Everyone with a spot is pinged an hour before; buttons are removed six hours after the start.
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
@@ -115,6 +118,8 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # MEMORY_ALERT_MB=25
    # QUOTE_STAR_COUNT=3
    # QUOTE_EMOJI=
+   # NSFW_INACTIVE_DAYS=14
+   # NSFW_WARN_DAYS=2
    # E621_BLACKLIST=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
@@ -166,6 +171,8 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `QUOTE_STAR_COUNT` | `3` | 🔥 threshold for the quote board; values below 3 are rejected. |
 | `QUOTE_EMOJI` | Unset | Extra quote-board reactions besides 🔥, comma-separated (unicode emoji, or a custom emoji's name or ID). |
 | `E621_BLACKLIST` | Unset | Extra e621 tags to always hide, comma or space separated. Tags for minors are always hidden. |
+| `NSFW_INACTIVE_DAYS` | `14` | Days without activity before NSFW roles are removed. |
+| `NSFW_WARN_DAYS` | `2` | Days before removal that the member is warned by DM; `0` turns the warning off. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
@@ -196,6 +203,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `ROLE_IDS.topGooner` | Role assigned to the current Goon leaderboard leader; keep it below the bot's highest role. |
 | `ROLE_IDS.birthday` | Optional role assigned on a member's birthday and removed the following local day; keep it below the bot's highest role. |
 | `ROLE_IDS.restrictedAccess` | Existing role granted only after owner/moderator approval; keep it below the bot's highest role. |
+| `ROLE_IDS.nsfw` | Self-assigned NSFW role removed after inactivity; empty finds a role named `NSFW`. |
 | `ROLE_IDS.restrictedAccessModerators` | Role allowed to approve or deny restricted-access requests. |
 | `COMMANDS.restrictedAccess` | Slash-command name for requesting restricted access (default: `nsfw-irl`). |
 | `DEVELOPER_ROLE_NAME` | Role allowed to use `/devstats` (default: `Developer`). |
@@ -217,7 +225,7 @@ Invite the bot with the `bot` and `applications.commands` scopes. Grant the perm
 - Kick Members
 - Moderate Members
 
-Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role and, if configured, the birthday role; keep both roles below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content and Server Members gateway intents; enable them in the Developer Portal.
+Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role and, if configured, the birthday role; keep both roles below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content, Server Members and Voice States gateway intents (Voice States needs no Developer Portal toggle); enable them in the Developer Portal.
 
 ## Data storage
 
@@ -230,6 +238,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.city-of-day-state.json` | Most recently posted city and date. |
 | `.counting-state.json` | Current count, record, and member rankings. |
 | `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
+| `.nsfw-activity.json` | Each member's last activity, inactivity warnings, and exemptions. |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |
 | `.furdle-name-history.json` | The latest 20 Furdle name-list snapshots and add/restore audit details. |
