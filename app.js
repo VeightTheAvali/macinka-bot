@@ -27,6 +27,7 @@ import { createStickyFeature } from './features/sticky/index.js';
 import { createE621Feature } from './features/e621/index.js';
 import { createEventFeature } from './features/event/index.js';
 import { createNsfwInactivityFeature } from './features/nsfw-inactivity/index.js';
+import { createVoiceChannelsFeature } from './features/voice-channels/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
@@ -101,6 +102,7 @@ const sticky = await createStickyFeature(client);
 const e621 = createE621Feature(client);
 const event = await createEventFeature(client);
 const nsfwInactivity = await createNsfwInactivityFeature(client);
+const voiceChannels = await createVoiceChannelsFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -225,6 +227,9 @@ client.once(Events.ClientReady, readyClient => {
     void nsfwInactivity.initialize().catch(error => {
       console.error('Failed to initialize NSFW inactivity:', error);
     });
+    void voiceChannels.initialize().catch(error => {
+      console.error('Failed to initialize voice channels:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore().catch(error => {
@@ -272,6 +277,7 @@ client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
 client.on(Events.MessageCreate, nsfwInactivity.handleMessageCreate);
 client.on(Events.MessageReactionAdd, nsfwInactivity.handleReactionAdd);
 client.on(Events.VoiceStateUpdate, nsfwInactivity.handleVoiceStateUpdate);
+client.on(Events.VoiceStateUpdate, voiceChannels.handleVoiceStateUpdate);
 client.on(Events.InteractionCreate, interaction => {
   for (const handleInteraction of interactionHandlers) handleInteraction(interaction);
 });

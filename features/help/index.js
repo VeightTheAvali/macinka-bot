@@ -32,8 +32,7 @@ export function createHelpFeature(client) {
         { name: '/convert gif', value: 'Turn up to 10 images into an animated GIF.' },
         { name: '/cookie', value: 'Open a fortune cookie for a random fortune and lucky numbers.' },
         { name: '/currency', value: 'Convert an amount between currencies, e.g. 100 EUR to CZK, at today\'s rate.' },
-        { name: '/remind me|channel', value: 'Get a reminder by DM, or post one in a channel, e.g. when: 2h, tomorrow 9:00, 24.12. 18:00. Can repeat daily or weekly.' },
-        { name: '/remind list|cancel', value: 'See or cancel your upcoming reminders.' },
+        { name: '/remind me|channel|list|cancel', value: 'Get a reminder by DM or in a channel, e.g. when: 2h, tomorrow 9:00, 24.12. 18:00, optionally repeating daily or weekly. List or cancel your upcoming reminders.' },
         { name: '/stats server|user', value: 'Server activity: who talks most, busiest hours and days, top channels, or one member.' },
         { name: '🔥 Quote board', value: 'React with 🔥 at least three times to save a text-only message to #citaty.' },
         { name: '/counting', value: 'Counting channel score, record and hall of shame. Count up by one in #counting, never twice in a row.' },
@@ -42,6 +41,7 @@ export function createHelpFeature(client) {
         { name: '/trivia today|leaderboard', value: 'Answer the daily trivia question (one try a day) or see the top players.' },
         { name: '/duel', value: 'Challenge someone to rock paper scissors or a coin flip, optionally betting goon points.' },
         { name: '/event create|list|edit|kick|cancel', value: 'Plan a hangout with limited spots. People join, leave or say maybe with buttons; a waitlist fills free spots and everyone going is pinged an hour before.' },
+        { name: '/voice name|limit|transfer|claim', value: 'Join the "Join to create" voice channel to get your own temporary channel, then rename it, set a user limit or hand it over. It disappears when empty.' },
         { name: '/e621', value: 'Post a random e621 image, optionally by tags. Only safe-rated posts outside NSFW channels.' },
         { name: 'Moderators', value: '/ban, /unban, /kick, /timeout, /untimeout, /warn, /warnings, /unwarn, /purge, /slowmode, /lock, /unlock, /nsfw-activity. Only shown to members with the matching permission.' },
       );
