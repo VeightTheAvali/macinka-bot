@@ -24,6 +24,7 @@ import { createDuelFeature } from './features/duel/index.js';
 import { createBirthdayFeature } from './features/birthday/index.js';
 import { createRestrictedAccessFeature } from './features/restricted-access/index.js';
 import { createStickyFeature } from './features/sticky/index.js';
+import { createE621Feature } from './features/e621/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
@@ -94,6 +95,7 @@ const duel = createDuelFeature(client, { goon });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
+const e621 = createE621Feature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -120,6 +122,7 @@ const interactionHandlers = [
   birthday.handleInteraction,
   restrictedAccess.handleInteraction,
   sticky.handleInteraction,
+  e621.handleInteraction,
 ];
 let shutdownMonitor;
 let shutdownPromise;
@@ -207,6 +210,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void sticky.initialize().catch(error => {
       console.error('Failed to initialize sticky messages:', error);
+    });
+    void e621.initialize().catch(error => {
+      console.error('Failed to initialize e621 command:', error);
     });
     twitter.initialize();
     githubUpdates.initialize();

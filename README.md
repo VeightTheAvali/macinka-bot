@@ -57,6 +57,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/birthday remove` | Removes your saved birthday. | Everyone |
 | `/birthday list` | Shows the next 20 community birthdays. | Everyone |
 | `/nsfw-irl request` | Requests restricted-channel access; the owner or a configured moderator must approve it. | Everyone |
+| `/e621` | Posts a random e621 image, optionally by tags; outside NSFW channels only safe-rated posts. | Everyone |
 | `/sticky set` | Creates or replaces a Markdown sticky message for a channel and duration. | Manage Messages or server owner |
 | `/sticky remove` | Removes a channel's sticky message. | Manage Messages or server owner |
 
@@ -108,6 +109,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # MEMORY_ALERT_MB=25
    # QUOTE_STAR_COUNT=3
    # QUOTE_EMOJI=
+   # E621_BLACKLIST=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
    # GITHUB_WEBHOOK_SECRET=
@@ -157,6 +159,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `MEMORY_ALERT_MB` | `25` | Minimum RSS or heap change before another RAM alert is sent. |
 | `QUOTE_STAR_COUNT` | `3` | 🔥 threshold for the quote board; values below 3 are rejected. |
 | `QUOTE_EMOJI` | Unset | Extra quote-board reactions besides 🔥, comma-separated (unicode emoji, or a custom emoji's name or ID). |
+| `E621_BLACKLIST` | Unset | Extra e621 tags to always hide, comma or space separated. Tags for minors are always hidden. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
