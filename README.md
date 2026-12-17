@@ -220,7 +220,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `ROLE_IDS.topGooner` | Role assigned to the current Goon leaderboard leader; keep it below the bot's highest role. |
 | `ROLE_IDS.birthday` | Optional role assigned on a member's birthday and removed the following local day; keep it below the bot's highest role. |
 | `ROLE_IDS.restrictedAccess` | Existing role granted only after owner/moderator approval; keep it below the bot's highest role. |
-| `ROLE_IDS.nsfw` | Self-assigned NSFW role removed after inactivity; empty finds a role named `NSFW`. |
+| `ROLE_IDS.nsfw` | Self-assigned NSFW role removed after inactivity; empty finds the role named `gooner`. |
 | `ROLE_IDS.restrictedAccessModerators` | Role allowed to approve or deny restricted-access requests. |
 | `COMMANDS.restrictedAccess` | Slash-command name for requesting restricted access (default: `nsfw-irl`). |
 | `DEVELOPER_ROLE_NAME` | Role allowed to use `/devstats` (default: `Developer`). |

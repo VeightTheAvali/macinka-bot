@@ -12,7 +12,8 @@ const CHECK_INTERVAL_MS = 60 * 60_000;
 const SAVE_INTERVAL_MS = 5 * 60_000;
 const MOD_LOG_NAME = /mod-?log/i;
 // Used when ROLE_IDS.nsfw is empty.
-const NSFW_ROLE_NAME = /^nsfw$/i;
+// Exact match, so "Top Gooner" is not picked up.
+const NSFW_ROLE_NAME = /^gooner$/i;
 
 export const nsfwActivityCommand = new SlashCommandBuilder()
   .setName('nsfw-activity')
@@ -103,7 +104,8 @@ export async function createNsfwInactivityFeature(client, {
 
   function howToGetBack(removed) {
     const lines = [];
-    if (removed.some(item => !item.irl)) lines.push('• Pick the NSFW role again in the roles channel whenever you want it back.');
+    const regular = removed.find(item => !item.irl);
+    if (regular) lines.push(`• Pick the **${regular.role.name}** role again in the roles channel whenever you want it back.`);
     if (removed.some(item => item.irl)) lines.push(`• For the IRL role, request it again with \`/${COMMANDS.restrictedAccess} request\`; a moderator has to approve it again.`);
     return lines.join('\n');
   }
