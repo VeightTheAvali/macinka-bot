@@ -36,7 +36,7 @@ async function setup(members) {
   const statePath = join(mkdtempSync(join(tmpdir(), 'nsfw-')), 'state.json');
   const clock = { now: 1_000 * DAY };
   const logs = [];
-  const roleList = [{ id: 'nsfw', name: 'NSFW' }, { id: 'irl', name: 'IRL NSFW' }];
+  const roleList = [{ id: 'top', name: 'Top Gooner' }, { id: 'nsfw', name: 'gooner' }, { id: 'irl', name: 'IRL NSFW' }];
   const guild = {
     id: 'g',
     name: 'Server',
