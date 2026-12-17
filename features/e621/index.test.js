@@ -28,6 +28,16 @@ function current({ id, rating = 's', ext = 'png', tags = [], url = `https://x/${
   };
 }
 
+test('very large images use the smaller sample in the embed', () => {
+  const raw = current({ id: 8 });
+  raw.files.meta.size = 20 * 1024 * 1024;
+  assert.equal(buildPostEmbed(normalizePost(raw)).data.image.url, 'https://x/8-sample.jpg');
+});
+
+test('an unexpected e621 response is an error, not an empty search', () => {
+  assert.throws(() => postsFromResponse({ success: false, message: 'blocked' }), /Unexpected e621 response/);
+});
+
 test('reads the current e621 response format', () => {
   const posts = postsFromResponse([current({ id: 1, tags: ['deer'] }), current({ id: 2, ext: 'mp4' })]);
   assert.deepEqual(posts.map(post => [post.id, post.url, post.ext]), [[1, 'https://x/1.png', 'png'], [2, 'https://x/2.mp4', 'mp4']]);

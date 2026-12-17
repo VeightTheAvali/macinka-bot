@@ -10,6 +10,7 @@ const MIN_REQUEST_GAP_MS = 1_000;
 const PAGE_SIZE = 20;
 // e621 caps a search at 40 tags; leave room for the blacklist and rating.
 const MAX_USER_TAGS = 10;
+const MAX_EMBED_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
 // Always excluded, whatever the channel or the extra blacklist says.
 export const HARD_BLACKLIST = ['young', 'cub', 'loli', 'shota', 'child', 'toddler', 'baby'];
@@ -55,6 +56,7 @@ export function normalizePost(raw) {
       rating: raw.rating,
       url: files.original?.url ?? null,
       ext: String(files.meta?.ext ?? '').toLowerCase(),
+      size: files.meta?.size ?? 0,
       previewUrl: files.sample?.jpg ?? files.sample?.webp ?? files.preview?.jpg ?? null,
       tags: (Array.isArray(raw.tags) ? raw.tags : Object.values(raw.tags ?? {}).flat()).map(tag => String(tag).toLowerCase()),
       artists: [],
@@ -67,6 +69,7 @@ export function normalizePost(raw) {
     rating: raw.rating,
     url: raw.file?.url ?? null,
     ext: String(raw.file?.ext ?? '').toLowerCase(),
+    size: raw.file?.size ?? 0,
     previewUrl: raw.sample?.url ?? null,
     tags: Object.values(raw.tags ?? {}).flat().map(tag => String(tag).toLowerCase()),
     artists: (raw.tags?.artist ?? []).filter(tag => !NOT_ARTISTS.has(tag)),
@@ -76,7 +79,9 @@ export function normalizePost(raw) {
 }
 
 export function postsFromResponse(body) {
-  const list = Array.isArray(body) ? body : Array.isArray(body?.posts) ? body.posts : [];
+  const list = Array.isArray(body) ? body : Array.isArray(body?.posts) ? body.posts : null;
+  // Anything else means e621 changed its format again: fail loudly instead of looking empty.
+  if (!list) throw new Error(`Unexpected e621 response: ${JSON.stringify(body).slice(0, 200)}`);
   return list.map(normalizePost).filter(Boolean);
 }
 
@@ -99,7 +104,8 @@ export function buildPostEmbed(post, requestedTags) {
     .setFooter({ text: `${RATING[post.rating] ?? post.rating} · score ${post.score} · ❤ ${post.favs}${requestedTags ? ` · ${requestedTags}` : ''}`.slice(0, 2048) });
   if (post.artists.length) embed.addFields({ name: 'Artist', value: post.artists.slice(0, 5).join(', ') });
   if (IMAGE_EXTENSIONS.has(post.ext)) {
-    embed.setImage(post.url);
+    // Very large originals may not load in Discord; the sample is a smaller copy.
+    embed.setImage(post.size > MAX_EMBED_IMAGE_BYTES && post.previewUrl ? post.previewUrl : post.url);
   } else {
     // Videos and flash can't go in an embed image; the sample is a still preview.
     if (post.previewUrl) embed.setImage(post.previewUrl);
@@ -137,9 +143,20 @@ export function createE621Feature(client, { allowedChannelIds = E621_CHANNEL_IDS
     return run;
   }
 
+  // Random order gives a different page each time, so a page where every post is
+  // filtered out is retried once before giving up.
   async function findPost(input, nsfw) {
-    const posts = await search(buildTags(input, { nsfw }));
-    return pickPost(posts, { nsfw });
+    const tags = buildTags(input, { nsfw });
+    let found = 0;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const posts = await search(tags);
+      found += posts.length;
+      const post = pickPost(posts, { nsfw });
+      console.log(`e621: "${tags}" returned ${posts.length} posts${post ? `, showing #${post.id}` : ', none usable'}.`);
+      if (post) return post;
+      if (!posts.length) break;
+    }
+    return found ? { filteredOut: true } : null;
   }
 
   async function handleCommand(interaction) {
@@ -158,8 +175,9 @@ export function createE621Feature(client, { allowedChannelIds = E621_CHANNEL_IDS
     await interaction.deferReply();
     try {
       const post = await findPost(input, nsfw);
-      if (!post) {
-        await interaction.editReply(`Nothing found for \`${input || 'random'}\`${nsfw ? '' : ' (only safe posts outside NSFW channels)'}.`);
+      if (!post || post.filteredOut) {
+        const why = post?.filteredOut ? ' that can be shown here' : '';
+        await interaction.editReply(`Nothing found for \`${input || 'random'}\`${why}${nsfw ? '' : ' (only safe posts outside age-restricted channels)'}.`);
         return;
       }
       await interaction.editReply({ embeds: [buildPostEmbed(post, input.trim())] });
