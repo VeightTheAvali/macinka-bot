@@ -154,6 +154,7 @@ export async function createFurdleFeature(client, {
   random = Math.random,
   fetchImpl = fetch,
   now = () => new Date(),
+  furPoints = null,
 } = {}) {
   let names = validateNames(await readJsonState(namesPath));
   const daily = await createDailyStore({ path: dailyPath, getDate, random });
@@ -231,7 +232,13 @@ export async function createFurdleFeature(client, {
 
   async function finish(interaction, game) {
     await saveGame(interaction.user.id, game);
-    await interaction.reply({ embeds: [buildEmbed(game)], flags: MessageFlags.Ephemeral });
+    const points = game.status === 'won' && furPoints
+      ? await furPoints.award('furdle', getDate(), interaction.user.id).catch(error => {
+        console.error('Failed to award Furdle Fur Points:', error);
+        return 0;
+      })
+      : 0;
+    await interaction.reply({ embeds: [buildEmbed(game, points ? `+${points} Fur Points 🐾` : undefined)], flags: MessageFlags.Ephemeral });
     // Post the spoiler-free result grid publicly.
     await interaction.followUp({ content: `<@${interaction.user.id}>\n${shareText(game)}`, allowedMentions: { users: [] } });
   }

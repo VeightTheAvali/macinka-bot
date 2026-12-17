@@ -52,11 +52,25 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/trivia today` | Shows today's question and lets you answer. | Everyone |
 | `/trivia leaderboard` | Shows Trivia rankings. | Everyone |
 | `/trivia new` | Closes today's question and posts another. | Manage Messages |
+| `/furpoints balance` | Shows your or another member's Fur Points. | Everyone |
+| `/furpoints leaderboard` | Shows the top Fur Point earners. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
 | `/birthday remove` | Removes your saved birthday. | Everyone |
 | `/birthday list` | Shows the next 20 community birthdays. | Everyone |
 | `/nsfw-irl request` | Requests restricted-channel access; the owner or a configured moderator must approve it. | Everyone |
+| `/event create` | Plans a hangout with a time, number of spots, place and details; the host takes the first spot. | Everyone |
+| `/event list` | Shows upcoming events. | Everyone |
+| `/event edit` | Changes an event's title, time, spots, place or details. | Host or Manage Events |
+| `/event kick` | Removes someone from an event. | Host or Manage Events |
+| `/event cancel` | Cancels an event and DMs everyone signed up. | Host or Manage Events |
+| `/voice name` | Renames your temporary voice channel. | Channel owner |
+| `/voice limit` | Sets your channel's user limit (0 = none). | Channel owner |
+| `/voice transfer` | Gives your channel to someone in it. | Channel owner |
+| `/voice claim` | Takes over a channel whose owner has left. | Members in the channel |
+| `/e621` | Posts a random e621 image, optionally by tags; outside NSFW channels only safe-rated posts. | Everyone |
+| `/nsfw-activity exempt` / `unexempt` | Exempts a member from NSFW-role inactivity removal, or removes the exemption. | Manage Roles |
+| `/nsfw-activity check` / `exemptions` | Shows a member's last activity, or lists exempt members. | Manage Roles |
 | `/sticky set` | Creates or replaces a Markdown sticky message for a channel and duration. | Manage Messages or server owner |
 | `/sticky remove` | Removes a channel's sticky message. | Manage Messages or server owner |
 
@@ -66,13 +80,17 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Wordle stats:** Track result messages in the configured source channel and update a pinned statistics board.
 - **GitHub updates:** Check branches at startup and after verified `push` webhooks; there is no scheduled polling fallback.
 - **X posts:** Check the configured X accounts every three minutes using FxEmbed and post new links.
-- **Quote board:** Save eligible text messages after at least three 🔥 reactions, excluding the configured category.
+- **Quote board:** Text messages with at least three 🔥 reactions from others go to #citaty with the author, reply context and a count that grows 🔥 → ❤️‍🔥 → 🌋. Bots, the configured category and the quotes channel are ignored ([details](./features/quote-board/README.md)).
 - **Counting:** Validate each count, react to correct or incorrect turns, and maintain the record and rankings.
 - **Welcome cards:** Greet new members with a generated card or an embed fallback.
 - **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
-- **Birthdays:** Announce each saved birthday once per member-local year. An optional birthday role is removed after the member's local birthday ends.
-- **Restricted access:** Members request access with the configured command; the owner or configured moderator role can approve or deny from the private request channel. Decisions are recorded, and the bot configures the gated channel's access-role and moderator overwrites.
+- **Birthdays:** Announce each saved birthday once per member-local year, with an optional role for the day.
+- **Restricted access:** Members request the IRL NSFW role with the configured command, and the owner or a moderator approves or denies it from the private request channel.
+- **NSFW role inactivity:** The NSFW and IRL NSFW roles are removed after `NSFW_INACTIVE_DAYS` without messages, reactions or voice, with a DM warning first ([details](./features/nsfw-inactivity/README.md)).
 - **Sticky messages:** Moderators or the owner can set a Markdown message for a channel; it is reposted after each human message and removed when its configured duration expires.
+- **Events:** `/event` posts have Join, Maybe and Leave buttons with a waitlist once full, and everyone going is pinged an hour before.
+- **Temporary voice channels:** Joining the create channel gives a member their own voice channel, which only they can change with `/voice` and which is deleted when empty.
+- **Fur Points:** Solving the Furdle, a Wordle or the daily Trivia question pays Fur Points once per member and puzzle ([details](./features/fur-points/README.md)).
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
 - **Server activity:** Count messages by member, hour, weekday, and channel.
 - **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
@@ -107,6 +125,14 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # PORT=3000
    # MEMORY_ALERT_MB=25
    # QUOTE_STAR_COUNT=3
+   # QUOTE_EMOJI=
+   # NSFW_INACTIVE_DAYS=14
+   # NSFW_WARN_DAYS=2
+   # VOICE_DEFAULT_LIMIT=0
+   # FUR_POINTS_FURDLE=10
+   # FUR_POINTS_WORDLE=5
+   # FUR_POINTS_TRIVIA=5
+   # E621_BLACKLIST=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
    # GITHUB_WEBHOOK_SECRET=
@@ -155,6 +181,14 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `PORT` | `3000` | Health and GitHub webhook server port. |
 | `MEMORY_ALERT_MB` | `25` | Minimum RSS or heap change before another RAM alert is sent. |
 | `QUOTE_STAR_COUNT` | `3` | 🔥 threshold for the quote board; values below 3 are rejected. |
+| `QUOTE_EMOJI` | Unset | Extra quote-board reactions besides 🔥, comma-separated (unicode emoji, or a custom emoji's name or ID). |
+| `E621_BLACKLIST` | Unset | Extra e621 tags to always hide, comma or space separated. Tags for minors are always hidden. |
+| `NSFW_INACTIVE_DAYS` | `14` | Days without activity before NSFW roles are removed. |
+| `NSFW_WARN_DAYS` | `2` | Days before removal that the member is warned by DM; `0` turns the warning off. |
+| `VOICE_DEFAULT_LIMIT` | `0` | User limit for new temporary voice channels (0 = no limit). |
+| `FUR_POINTS_FURDLE` | `10` | Fur Points for solving the daily Furdle. |
+| `FUR_POINTS_WORDLE` | `5` | Fur Points for a solved Wordle result. |
+| `FUR_POINTS_TRIVIA` | `5` | Fur Points for a correct daily Trivia answer. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
@@ -182,9 +216,11 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `CHANNELS.welcome` | Welcome cards; empty uses the system channel, then `welcome` or `vitejte`. |
 | `CHANNELS.trivia` | Daily Trivia; empty discovers `trivia` or `kviz`, then uses the Wordle output channel. |
 | `CHANNELS.birthday` | Birthday announcements; empty discovers a text channel named `birthday` or `birthdays`. |
+| `CHANNELS.voiceCreate` | Voice channel members join to get a temporary channel; empty discovers one named like `Join to create` or `Vytvořit`. |
 | `ROLE_IDS.topGooner` | Role assigned to the current Goon leaderboard leader; keep it below the bot's highest role. |
 | `ROLE_IDS.birthday` | Optional role assigned on a member's birthday and removed the following local day; keep it below the bot's highest role. |
 | `ROLE_IDS.restrictedAccess` | Existing role granted only after owner/moderator approval; keep it below the bot's highest role. |
+| `ROLE_IDS.nsfw` | Self-assigned NSFW role removed after inactivity; empty finds a role named `NSFW`. |
 | `ROLE_IDS.restrictedAccessModerators` | Role allowed to approve or deny restricted-access requests. |
 | `COMMANDS.restrictedAccess` | Slash-command name for requesting restricted access (default: `nsfw-irl`). |
 | `DEVELOPER_ROLE_NAME` | Role allowed to use `/devstats` (default: `Developer`). |
@@ -205,8 +241,9 @@ Invite the bot with the `bot` and `applications.commands` scopes. Grant the perm
 - Ban Members
 - Kick Members
 - Moderate Members
+- Move Members
 
-Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role and, if configured, the birthday role; keep both roles below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content and Server Members gateway intents; enable them in the Developer Portal.
+Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role and, if configured, the birthday role; keep both roles below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content, Server Members and Voice States gateway intents (Voice States needs no Developer Portal toggle); enable them in the Developer Portal.
 
 ## Data storage
 
@@ -218,6 +255,10 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.birthdays.json` | Member birthday month/day, optional timezone, and announcement/role history. |
 | `.city-of-day-state.json` | Most recently posted city and date. |
 | `.counting-state.json` | Current count, record, and member rankings. |
+| `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
+| `.nsfw-activity.json` | Each member's last activity, inactivity warnings, and exemptions. |
+| `.voice-channels.json` | Temporary voice channels and their owners. |
+| `.fur-points.json` | Fur Point balances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |
 | `.furdle-name-history.json` | The latest 20 Furdle name-list snapshots and add/restore audit details. |

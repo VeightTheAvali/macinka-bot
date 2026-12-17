@@ -1,4 +1,5 @@
-function getResultDate(timestamp, timeZone) {
+// Result posts summarize the previous day, so this is the day before the timestamp.
+export function getResultDate(timestamp, timeZone) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
       timeZone,

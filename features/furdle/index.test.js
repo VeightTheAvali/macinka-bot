@@ -172,3 +172,29 @@ test('a finished game cannot be replayed the same day', async () => {
   const guess = await play(feature, '1', 'guess', 'Roxy');
   assert.match(guess.content, /already finished/);
 });
+
+test('solving the Furdle earns Fur Points', async () => {
+  const namesPath = join(mkdtempSync(join(tmpdir(), 'furdle-')), 'names.json');
+  writeFileSync(namesPath, JSON.stringify(['Roxy']));
+  const awards = [];
+  const feature = await createFurdleFeature({ user: { id: 'bot' } }, {
+    namesPath,
+    snapshotsPath: join(dirname(namesPath), 'snapshots.json'),
+    dailyPath: join(dirname(namesPath), 'daily.json'),
+    getDate: () => '2026-12-17',
+    furPoints: { award: async (...args) => (awards.push(args), 10) },
+  });
+  const replies = [];
+  const run = (subcommand, name) => feature.handleInteraction({
+    isChatInputCommand: () => true,
+    commandName: 'furdle',
+    user: { id: 'player', tag: 'player#0' },
+    options: { getSubcommand: () => subcommand, getSubcommandGroup: () => null, getString: () => name },
+    reply: async payload => replies.push(payload),
+    followUp: async payload => replies.push(payload),
+  });
+  await run('start');
+  await run('guess', 'Roxy');
+  assert.deepEqual(awards, [['furdle', '2026-12-17', 'player']]);
+  assert.ok(JSON.stringify(replies[1].embeds[0].data).includes('+10 Fur Points'));
+});

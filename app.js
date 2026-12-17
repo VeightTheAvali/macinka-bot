@@ -24,6 +24,11 @@ import { createDuelFeature } from './features/duel/index.js';
 import { createBirthdayFeature } from './features/birthday/index.js';
 import { createRestrictedAccessFeature } from './features/restricted-access/index.js';
 import { createStickyFeature } from './features/sticky/index.js';
+import { createE621Feature } from './features/e621/index.js';
+import { createEventFeature } from './features/event/index.js';
+import { createNsfwInactivityFeature } from './features/nsfw-inactivity/index.js';
+import { createVoiceChannelsFeature } from './features/voice-channels/index.js';
+import { createFurPointsFeature } from './features/fur-points/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
@@ -55,6 +60,7 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMessageReactions,
+    GatewayIntentBits.GuildVoiceStates,
   ],
   // Needed to hear about edits, deletions and reactions on messages sent before this run.
   partials: [Partials.Message, Partials.Reaction, Partials.User],
@@ -70,13 +76,14 @@ console.error = (...args) => {
   adminAlerts.reportError(args);
 };
 
+const furPoints = await createFurPointsFeature(client);
 const weather = await createWeatherFeature(client);
 const cityOfDay = await createCityOfDayFeature(client);
 const goon = await createGoonFeature(client);
 const help = createHelpFeature(client);
 const twitter = await createTwitterFeature(client);
-const wordle = await createWordleFeature(client);
-const furdle = await createFurdleFeature(client);
+const wordle = await createWordleFeature(client, { furPoints });
+const furdle = await createFurdleFeature(client, { furPoints });
 const convert = createConvertFeature(client);
 const cookie = createCookieFeature(client);
 const currency = createCurrencyFeature(client);
@@ -89,11 +96,15 @@ const quoteBoard = await createQuoteBoardFeature(client);
 const counting = await createCountingFeature(client);
 const welcome = createWelcomeFeature(client);
 const hangman = createHangmanFeature(client);
-const trivia = await createTriviaFeature(client);
+const trivia = await createTriviaFeature(client, { furPoints });
 const duel = createDuelFeature(client, { goon });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
+const e621 = createE621Feature(client);
+const event = await createEventFeature(client);
+const nsfwInactivity = await createNsfwInactivityFeature(client);
+const voiceChannels = await createVoiceChannelsFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   wordle.handleInteraction,
@@ -120,6 +131,8 @@ const interactionHandlers = [
   birthday.handleInteraction,
   restrictedAccess.handleInteraction,
   sticky.handleInteraction,
+  furPoints.handleInteraction,
+  e621.handleInteraction,
 ];
 let shutdownMonitor;
 let shutdownPromise;
@@ -208,6 +221,21 @@ client.once(Events.ClientReady, readyClient => {
     void sticky.initialize().catch(error => {
       console.error('Failed to initialize sticky messages:', error);
     });
+    void e621.initialize().catch(error => {
+      console.error('Failed to initialize e621 command:', error);
+    });
+    void event.initialize().catch(error => {
+      console.error('Failed to initialize event command:', error);
+    });
+    void nsfwInactivity.initialize().catch(error => {
+      console.error('Failed to initialize NSFW inactivity:', error);
+    });
+    void voiceChannels.initialize().catch(error => {
+      console.error('Failed to initialize voice channels:', error);
+    });
+    void furPoints.initialize().catch(error => {
+      console.error('Failed to initialize Fur Points command:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore().catch(error => {
@@ -252,6 +280,10 @@ client.on(Events.MessageReactionAdd, quoteBoard.handleReactionAdd);
 client.on(Events.MessageReactionRemove, quoteBoard.handleReactionRemove);
 client.on(Events.MessageCreate, counting.handleMessageCreate);
 client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
+client.on(Events.MessageCreate, nsfwInactivity.handleMessageCreate);
+client.on(Events.MessageReactionAdd, nsfwInactivity.handleReactionAdd);
+client.on(Events.VoiceStateUpdate, nsfwInactivity.handleVoiceStateUpdate);
+client.on(Events.VoiceStateUpdate, voiceChannels.handleVoiceStateUpdate);
 client.on(Events.InteractionCreate, interaction => {
   for (const handleInteraction of interactionHandlers) handleInteraction(interaction);
 });
@@ -310,6 +342,11 @@ async function stopBot() {
       await stats.flush();
     } catch (error) {
       console.error('Failed to save server stats before shutdown:', error);
+    }
+    try {
+      await nsfwInactivity.flush();
+    } catch (error) {
+      console.error('Failed to save NSFW activity before shutdown:', error);
     }
     try {
       await botStatus.stop();
