@@ -10,7 +10,6 @@ const MIN_REQUEST_GAP_MS = 1_000;
 const PAGE_SIZE = 20;
 // e621 caps a search at 40 tags; leave room for the blacklist and rating.
 const MAX_USER_TAGS = 10;
-const MAX_EMBED_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
 // Always excluded, whatever the channel or the extra blacklist says.
 export const HARD_BLACKLIST = ['young', 'cub', 'loli', 'shota', 'child', 'toddler', 'baby'];
@@ -57,7 +56,8 @@ export function normalizePost(raw) {
       url: files.original?.url ?? null,
       ext: String(files.meta?.ext ?? '').toLowerCase(),
       size: files.meta?.size ?? 0,
-      previewUrl: files.sample?.jpg ?? files.sample?.webp ?? files.preview?.jpg ?? null,
+      // The sample is at most ~850px and a fraction of the original's size, so it loads fast in Discord.
+      previewUrl: files.sample?.webp ?? files.sample?.jpg ?? files.preview?.webp ?? files.preview?.jpg ?? null,
       tags: (Array.isArray(raw.tags) ? raw.tags : Object.values(raw.tags ?? {}).flat()).map(tag => String(tag).toLowerCase()),
       artists: [],
       score: raw.stats?.score?.total ?? 0,
@@ -104,8 +104,9 @@ export function buildPostEmbed(post, requestedTags) {
     .setFooter({ text: `${RATING[post.rating] ?? post.rating} · score ${post.score} · ❤ ${post.favs}${requestedTags ? ` · ${requestedTags}` : ''}`.slice(0, 2048) });
   if (post.artists.length) embed.addFields({ name: 'Artist', value: post.artists.slice(0, 5).join(', ') });
   if (IMAGE_EXTENSIONS.has(post.ext)) {
-    // Very large originals may not load in Discord; the sample is a smaller copy.
-    embed.setImage(post.size > MAX_EMBED_IMAGE_BYTES && post.previewUrl ? post.previewUrl : post.url);
+    // Show the small sample so the embed loads instantly; the title links to the full post.
+    embed.setImage(post.previewUrl ?? post.url);
+    if (post.previewUrl && post.previewUrl !== post.url) embed.setDescription(`[Full size](${post.url})`);
   } else {
     // Videos and flash can't go in an embed image; the sample is a still preview.
     if (post.previewUrl) embed.setImage(post.previewUrl);

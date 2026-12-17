@@ -23,15 +23,15 @@ test('NSFW channels keep the user rating and do not add rating:s', () => {
 function current({ id, rating = 's', ext = 'png', tags = [], url = `https://x/${id}.${ext}` }) {
   return {
     id, rating, tags,
-    files: { meta: { ext }, original: { url }, sample: { jpg: `https://x/${id}-sample.jpg` } },
+    files: { meta: { ext }, original: { url }, sample: { jpg: `https://x/${id}-sample.jpg`, webp: `https://x/${id}-sample.webp` } },
     stats: { score: { total: 9 }, fav_count: 2 },
   };
 }
 
-test('very large images use the smaller sample in the embed', () => {
-  const raw = current({ id: 8 });
-  raw.files.meta.size = 20 * 1024 * 1024;
-  assert.equal(buildPostEmbed(normalizePost(raw)).data.image.url, 'https://x/8-sample.jpg');
+test('embeds use the small sample image and link the full size', () => {
+  const { data } = buildPostEmbed(normalizePost(current({ id: 8 })));
+  assert.equal(data.image.url, 'https://x/8-sample.webp');
+  assert.match(data.description, /\[Full size\]\(https:\/\/x\/8.png\)/);
 });
 
 test('an unexpected e621 response is an error, not an empty search', () => {
@@ -43,7 +43,7 @@ test('reads the current e621 response format', () => {
   assert.deepEqual(posts.map(post => [post.id, post.url, post.ext]), [[1, 'https://x/1.png', 'png'], [2, 'https://x/2.mp4', 'mp4']]);
   assert.deepEqual(posts[0].tags, ['deer']);
   assert.equal(posts[0].score, 9);
-  assert.equal(posts[1].previewUrl, 'https://x/2-sample.jpg');
+  assert.equal(posts[1].previewUrl, 'https://x/2-sample.webp');
 });
 
 test('still reads the older { posts } format with grouped tags', () => {
@@ -67,9 +67,9 @@ test('pickPost skips posts without files, unsafe posts in SFW channels and black
 test('embed links the post and uses a preview for videos', () => {
   const image = buildPostEmbed(normalizePost(current({ id: 5 })), 'wolf').data;
   assert.equal(image.url, 'https://e621.net/posts/5');
-  assert.equal(image.image.url, 'https://x/5.png');
+  assert.equal(image.image.url, 'https://x/5-sample.webp');
   const video = buildPostEmbed(normalizePost(current({ id: 6, ext: 'webm' }))).data;
-  assert.equal(video.image.url, 'https://x/6-sample.jpg');
+  assert.equal(video.image.url, 'https://x/6-sample.webp');
   assert.match(video.description, /webm/);
 });
 
