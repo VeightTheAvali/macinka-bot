@@ -80,17 +80,17 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Wordle stats:** Track result messages in the configured source channel and update a pinned statistics board.
 - **GitHub updates:** Check branches at startup and after verified `push` webhooks; there is no scheduled polling fallback.
 - **X posts:** Check the configured X accounts every three minutes using FxEmbed and post new links.
-- **Quote board:** Save text messages from people (not bots) to #citaty after at least three 🔥 reactions from others, excluding the configured category. The quote shows the author's server nickname and avatar, what it replied to, and a header that grows 🔥 → ❤️‍🔥 → 🌋 with the count; the original gets a 📌. Quotes stay on the board if reactions later drop.
+- **Quote board:** Text messages with at least three 🔥 reactions from others go to #citaty with the author, reply context and a count that grows 🔥 → ❤️‍🔥 → 🌋. Bots, the configured category and the quotes channel are ignored ([details](./features/quote-board/README.md)).
 - **Counting:** Validate each count, react to correct or incorrect turns, and maintain the record and rankings.
 - **Welcome cards:** Greet new members with a generated card or an embed fallback.
 - **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
-- **Birthdays:** Announce each saved birthday once per member-local year. An optional birthday role is removed after the member's local birthday ends.
-- **Restricted access:** Members request access with the configured command; the owner or configured moderator role can approve or deny from the private request channel. Decisions are recorded, and the bot configures the gated channel's access-role and moderator overwrites.
-- **NSFW role inactivity:** Messages, reactions and joining voice count as activity. Members holding the NSFW role or the restricted IRL role lose them after `NSFW_INACTIVE_DAYS` without activity, get a DM warning `NSFW_WARN_DAYS` before, and are told how to get them back (the IRL role needs approval again). Removals are posted to the mod log. Bots and exempt members are skipped; with no history yet (first run or a new holder), counting starts from that moment.
+- **Birthdays:** Announce each saved birthday once per member-local year, with an optional role for the day.
+- **Restricted access:** Members request the IRL NSFW role with the configured command, and the owner or a moderator approves or denies it from the private request channel.
+- **NSFW role inactivity:** The NSFW and IRL NSFW roles are removed after `NSFW_INACTIVE_DAYS` without messages, reactions or voice, with a DM warning first ([details](./features/nsfw-inactivity/README.md)).
 - **Sticky messages:** Moderators or the owner can set a Markdown message for a channel; it is reposted after each human message and removed when its configured duration expires.
-- **Events:** Event posts have Join, Maybe and Leave buttons. When the spots are full, people go on a waitlist and are DMed when a spot opens. Everyone with a spot is pinged an hour before; buttons are removed six hours after the start.
-- **Temporary voice channels:** Joining the create channel makes a voice channel in the same category, named after the member, and moves them into it. Only its owner can change it with `/voice`; it is deleted when empty, including leftovers after a restart.
-- **Fur Points:** Solving the daily Furdle, posting a solved Wordle result (failed X/6 results earn nothing) and answering the daily Trivia question correctly each give Fur Points once per member and puzzle. Amounts are set with `FUR_POINTS_FURDLE`, `FUR_POINTS_WORDLE` and `FUR_POINTS_TRIVIA`. Wordle points are given for result posts seen while the bot is running, not for history scanned at startup.
+- **Events:** `/event` posts have Join, Maybe and Leave buttons with a waitlist once full, and everyone going is pinged an hour before.
+- **Temporary voice channels:** Joining the create channel gives a member their own voice channel, which only they can change with `/voice` and which is deleted when empty.
+- **Fur Points:** Solving the Furdle, a Wordle or the daily Trivia question pays Fur Points once per member and puzzle ([details](./features/fur-points/README.md)).
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
 - **Server activity:** Count messages by member, hour, weekday, and channel.
 - **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
