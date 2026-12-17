@@ -40,36 +40,70 @@ export function buildTags(input, { nsfw, blacklist = EXTRA_BLACKLIST } = {}) {
   return tags.join(' ');
 }
 
-function allPostTags(post) {
-  return Object.values(post.tags ?? {}).flat().map(tag => String(tag).toLowerCase());
+const NOT_ARTISTS = new Set(['conditional_dnp', 'sound_warning', 'unknown_artist', 'anonymous_artist']);
+
+// e621 answers in two shapes: the current one (a bare array of posts with `files`,
+// `stats` and a flat tag list) and the older `{ posts: [...] }` with `file`, `score`
+// and tags grouped by category. Both become
+// { id, rating, url, ext, previewUrl, tags, artists, score, favs }.
+export function normalizePost(raw) {
+  if (!raw || raw.id === undefined) return null;
+  if (raw.files) {
+    const { files } = raw;
+    return {
+      id: raw.id,
+      rating: raw.rating,
+      url: files.original?.url ?? null,
+      ext: String(files.meta?.ext ?? '').toLowerCase(),
+      previewUrl: files.sample?.jpg ?? files.sample?.webp ?? files.preview?.jpg ?? null,
+      tags: (Array.isArray(raw.tags) ? raw.tags : Object.values(raw.tags ?? {}).flat()).map(tag => String(tag).toLowerCase()),
+      artists: [],
+      score: raw.stats?.score?.total ?? 0,
+      favs: raw.stats?.fav_count ?? 0,
+    };
+  }
+  return {
+    id: raw.id,
+    rating: raw.rating,
+    url: raw.file?.url ?? null,
+    ext: String(raw.file?.ext ?? '').toLowerCase(),
+    previewUrl: raw.sample?.url ?? null,
+    tags: Object.values(raw.tags ?? {}).flat().map(tag => String(tag).toLowerCase()),
+    artists: (raw.tags?.artist ?? []).filter(tag => !NOT_ARTISTS.has(tag)),
+    score: raw.score?.total ?? 0,
+    favs: raw.fav_count ?? 0,
+  };
+}
+
+export function postsFromResponse(body) {
+  const list = Array.isArray(body) ? body : Array.isArray(body?.posts) ? body.posts : [];
+  return list.map(normalizePost).filter(Boolean);
 }
 
 // Picks the first post that has a file, is safe when it must be, and has no blocked tag.
 export function pickPost(posts, { nsfw, blacklist = EXTRA_BLACKLIST } = {}) {
   const blocked = new Set([...HARD_BLACKLIST, ...blacklist]);
-  return posts.find(post => post?.file?.url
+  return posts.find(post => post?.url
     && (nsfw || post.rating === 's')
-    && !allPostTags(post).some(tag => blocked.has(tag))) ?? null;
+    && !post.tags.some(tag => blocked.has(tag))) ?? null;
 }
 
 const RATING = { s: 'Safe', q: 'Questionable', e: 'Explicit' };
 
 export function buildPostEmbed(post, requestedTags) {
   const url = `https://e621.net/posts/${post.id}`;
-  const artists = (post.tags?.artist ?? []).filter(tag => !['conditional_dnp', 'sound_warning', 'unknown_artist'].includes(tag));
   const embed = new EmbedBuilder()
     .setColor(0x00549E)
     .setTitle(`e621 post #${post.id}`)
     .setURL(url)
-    .setFooter({ text: `${RATING[post.rating] ?? post.rating} · score ${post.score?.total ?? 0} · ❤ ${post.fav_count ?? 0}${requestedTags ? ` · ${requestedTags}` : ''}`.slice(0, 2048) });
-  if (artists.length) embed.addFields({ name: 'Artist', value: artists.slice(0, 5).join(', ') });
-  const ext = String(post.file.ext || '').toLowerCase();
-  if (IMAGE_EXTENSIONS.has(ext)) {
-    embed.setImage(post.file.url);
+    .setFooter({ text: `${RATING[post.rating] ?? post.rating} · score ${post.score} · ❤ ${post.favs}${requestedTags ? ` · ${requestedTags}` : ''}`.slice(0, 2048) });
+  if (post.artists.length) embed.addFields({ name: 'Artist', value: post.artists.slice(0, 5).join(', ') });
+  if (IMAGE_EXTENSIONS.has(post.ext)) {
+    embed.setImage(post.url);
   } else {
     // Videos and flash can't go in an embed image; the sample is a still preview.
-    if (post.sample?.url) embed.setImage(post.sample.url);
-    embed.setDescription(`This post is a **${ext || 'file'}**. [Open it on e621](${url}).`);
+    if (post.previewUrl) embed.setImage(post.previewUrl);
+    embed.setDescription(`This post is a **${post.ext || 'file'}**. [Open it on e621](${url}).`);
   }
   return embed;
 }
@@ -97,8 +131,7 @@ export function createE621Feature(client, { allowedChannelIds = E621_CHANNEL_IDS
       const url = `${API_URL}?${new URLSearchParams({ tags, limit: String(PAGE_SIZE) })}`;
       const response = await fetchImpl(url, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' } });
       if (!response.ok) throw new Error(`e621 answered ${response.status}`);
-      const body = await response.json();
-      return Array.isArray(body?.posts) ? body.posts : [];
+      return postsFromResponse(await response.json());
     });
     queue = run.catch(() => {});
     return run;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HARD_BLACKLIST, buildPostEmbed, buildTags, createE621Feature, isAllowedChannel, pickPost } from './index.js';
+import { HARD_BLACKLIST, buildPostEmbed, buildTags, createE621Feature, isAllowedChannel, normalizePost, pickPost, postsFromResponse } from './index.js';
 
 test('outside NSFW channels the search is forced to safe and rating tags are dropped', () => {
   const tags = buildTags('Wolf rating:e order:score', { nsfw: false, blacklist: ['gore'] }).split(' ');
@@ -19,24 +19,47 @@ test('NSFW channels keep the user rating and do not add rating:s', () => {
   assert.ok(!tags.includes('rating:s'));
 });
 
+// Current API shape: a bare array, `files`, `stats` and a flat tag list.
+function current({ id, rating = 's', ext = 'png', tags = [], url = `https://x/${id}.${ext}` }) {
+  return {
+    id, rating, tags,
+    files: { meta: { ext }, original: { url }, sample: { jpg: `https://x/${id}-sample.jpg` } },
+    stats: { score: { total: 9 }, fav_count: 2 },
+  };
+}
+
+test('reads the current e621 response format', () => {
+  const posts = postsFromResponse([current({ id: 1, tags: ['deer'] }), current({ id: 2, ext: 'mp4' })]);
+  assert.deepEqual(posts.map(post => [post.id, post.url, post.ext]), [[1, 'https://x/1.png', 'png'], [2, 'https://x/2.mp4', 'mp4']]);
+  assert.deepEqual(posts[0].tags, ['deer']);
+  assert.equal(posts[0].score, 9);
+  assert.equal(posts[1].previewUrl, 'https://x/2-sample.jpg');
+});
+
+test('still reads the older { posts } format with grouped tags', () => {
+  const [post] = postsFromResponse({ posts: [{ id: 5, rating: 's', file: { url: 'https://x/5.png', ext: 'png' }, tags: { artist: ['someone', 'conditional_dnp'], general: ['wolf'] }, score: { total: 3 } }] });
+  assert.equal(post.url, 'https://x/5.png');
+  assert.deepEqual(post.artists, ['someone']);
+  assert.ok(post.tags.includes('wolf'));
+});
+
 test('pickPost skips posts without files, unsafe posts in SFW channels and blacklisted tags', () => {
-  const posts = [
-    { id: 1, rating: 's', file: { url: null } },
-    { id: 2, rating: 'e', file: { url: 'https://x/2.png' }, tags: {} },
-    { id: 3, rating: 's', file: { url: 'https://x/3.png' }, tags: { general: ['cub'] } },
-    { id: 4, rating: 's', file: { url: 'https://x/4.png' }, tags: { general: ['wolf'] } },
-  ];
+  const posts = postsFromResponse([
+    current({ id: 1, url: null }),
+    current({ id: 2, rating: 'e' }),
+    current({ id: 3, tags: ['cub'] }),
+    current({ id: 4, tags: ['wolf'] }),
+  ]);
   assert.equal(pickPost(posts, { nsfw: false, blacklist: [] }).id, 4);
   assert.equal(pickPost(posts, { nsfw: true, blacklist: [] }).id, 2);
 });
 
 test('embed links the post and uses a preview for videos', () => {
-  const image = buildPostEmbed({ id: 5, rating: 's', file: { url: 'https://x/5.png', ext: 'png' }, tags: { artist: ['someone', 'conditional_dnp'] }, score: { total: 9 } }, 'wolf').data;
+  const image = buildPostEmbed(normalizePost(current({ id: 5 })), 'wolf').data;
   assert.equal(image.url, 'https://e621.net/posts/5');
   assert.equal(image.image.url, 'https://x/5.png');
-  assert.equal(image.fields[0].value, 'someone');
-  const video = buildPostEmbed({ id: 6, rating: 's', file: { url: 'https://x/6.webm', ext: 'webm' }, sample: { url: 'https://x/6.jpg' } }).data;
-  assert.equal(video.image.url, 'https://x/6.jpg');
+  const video = buildPostEmbed(normalizePost(current({ id: 6, ext: 'webm' }))).data;
+  assert.equal(video.image.url, 'https://x/6-sample.jpg');
   assert.match(video.description, /webm/);
 });
 
@@ -49,7 +72,7 @@ test('requests send a User-Agent and are spaced at least a second apart', async 
     sleep: async ms => { slept.push(ms); clock += ms; },
     fetch: async (url, options) => {
       calls.push([url, options]);
-      return { ok: true, json: async () => ({ posts: [{ id: 7, rating: 's', file: { url: 'https://x/7.png' }, tags: {} }] }) };
+      return { ok: true, json: async () => [current({ id: 7 })] };
     },
   });
   assert.equal((await feature.findPost('wolf', false)).id, 7);
