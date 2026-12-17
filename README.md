@@ -66,7 +66,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Wordle stats:** Track result messages in the configured source channel and update a pinned statistics board.
 - **GitHub updates:** Check branches at startup and after verified `push` webhooks; there is no scheduled polling fallback.
 - **X posts:** Check the configured X accounts every three minutes using FxEmbed and post new links.
-- **Quote board:** Save eligible text messages after at least three 🔥 reactions, excluding the configured category.
+- **Quote board:** Save text messages from people (not bots) to #citaty after at least three 🔥 reactions from others, excluding the configured category. The quote shows the author's server nickname and avatar, what it replied to, and a header that grows 🔥 → ❤️‍🔥 → 🌋 with the count; the original gets a 📌. Quotes stay on the board if reactions later drop.
 - **Counting:** Validate each count, react to correct or incorrect turns, and maintain the record and rankings.
 - **Welcome cards:** Greet new members with a generated card or an embed fallback.
 - **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
@@ -107,6 +107,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # PORT=3000
    # MEMORY_ALERT_MB=25
    # QUOTE_STAR_COUNT=3
+   # QUOTE_EMOJI=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
    # GITHUB_WEBHOOK_SECRET=
@@ -155,6 +156,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `PORT` | `3000` | Health and GitHub webhook server port. |
 | `MEMORY_ALERT_MB` | `25` | Minimum RSS or heap change before another RAM alert is sent. |
 | `QUOTE_STAR_COUNT` | `3` | 🔥 threshold for the quote board; values below 3 are rejected. |
+| `QUOTE_EMOJI` | Unset | Extra quote-board reactions besides 🔥, comma-separated (unicode emoji, or a custom emoji's name or ID). |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |

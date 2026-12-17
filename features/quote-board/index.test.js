@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createQuoteBoardFeature, quoteContent } from './index.js';
+import { SAVED_MARK, buildQuoteEmbed, createQuoteBoardFeature, quoteContent, quoteTier } from './index.js';
 
 async function setup() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'quotes-'));
@@ -132,6 +132,58 @@ test('only accepts plain text outside the excluded category', async () => {
     await feature.handleReactionAdd(reactionFrom(['u1', 'u2', 'u3'], '🔥', emptyMessage));
 
     assert.equal(sent.length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('header emoji and color grow with the count', () => {
+  assert.equal(quoteContent(3, 'c'), '🔥 **3** · <#c>');
+  assert.equal(quoteContent(5, 'c'), '❤️‍🔥 **5** · <#c>');
+  assert.equal(quoteContent(12, 'c'), '🌋 **12** · <#c>');
+  assert.notEqual(quoteTier(3).color, quoteTier(12).color);
+});
+
+test('embed uses the server nickname and avatar, the reply context and the channel name', () => {
+  const message = {
+    url: 'https://discord.com/channels/g/c/m',
+    content: 'x'.repeat(5000),
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    channel: { name: 'general' },
+    author: { username: 'pepa', displayAvatarURL: () => 'https://cdn/user.png' },
+  };
+  const member = { displayName: 'Pepík', displayAvatarURL: () => 'https://cdn/member.png' };
+  const repliedTo = { url: 'https://discord.com/channels/g/c/r', content: 'what [is]\nthis', author: { username: 'jana' } };
+  const { data } = buildQuoteEmbed(message, { member, repliedTo, fireCount: 3 });
+  assert.equal(data.author.name, 'Pepík');
+  assert.equal(data.author.icon_url, 'https://cdn/member.png');
+  assert.equal(data.description.length, 4096);
+  assert.equal(data.fields[0].name, '↪ Replying to jana');
+  assert.equal(data.fields[0].value, '[what is this](https://discord.com/channels/g/c/r)');
+  assert.match(data.fields[1].value, /Jump to message/);
+  assert.equal(data.footer.text, '#general');
+});
+
+test('marks the original message, ignores bot authors and accepts configured extra emoji', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'quotes-'));
+  try {
+    const sent = [];
+    const board = { id: 'board', name: 'citaty', isTextBased: () => true, send: async payload => (sent.push(payload), { id: 'q1' }), messages: { fetch: async () => null } };
+    const general = { id: 'general', name: 'general', isTextBased: () => true, send() {} };
+    const guild = { channels: { cache: { find: predicate => [general, board].find(predicate) } } };
+    const reacted = [];
+    const base = { guild, channel: general, channelId: 'general', url: 'https://discord.com/channels/g/general/m', content: 'hi', attachments: new Map(), react: async emoji => reacted.push(emoji) };
+    const users = ids => ({ fetch: async () => new Map(ids.map(id => [id, { id, bot: false }])) });
+    const feature = await createQuoteBoardFeature({}, { statePath: path.join(dir, 's.json'), quotesChannelId: '', threshold: 3, quoteEmojis: ['🔥', 'macinka'] });
+
+    const botMessage = { ...base, id: 'b', author: { id: 'bot', bot: true, username: 'bot' } };
+    await feature.handleReactionAdd({ emoji: { name: '🔥' }, message: botMessage, users: users(['u1', 'u2', 'u3']) });
+    assert.equal(sent.length, 0);
+
+    const message = { ...base, id: 'm', author: { id: 'a', username: 'a' } };
+    await feature.handleReactionAdd({ emoji: { name: 'macinka', id: '42' }, message, users: users(['u1', 'u2', 'u3']) });
+    assert.equal(sent.length, 1);
+    assert.deepEqual(reacted, [SAVED_MARK]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
