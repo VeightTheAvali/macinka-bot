@@ -28,6 +28,7 @@ import { createE621Feature } from './features/e621/index.js';
 import { createEventFeature } from './features/event/index.js';
 import { createNsfwInactivityFeature } from './features/nsfw-inactivity/index.js';
 import { createVoiceChannelsFeature } from './features/voice-channels/index.js';
+import { createFurPointsFeature } from './features/fur-points/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
@@ -75,13 +76,14 @@ console.error = (...args) => {
   adminAlerts.reportError(args);
 };
 
+const furPoints = await createFurPointsFeature(client);
 const weather = await createWeatherFeature(client);
 const cityOfDay = await createCityOfDayFeature(client);
 const goon = await createGoonFeature(client);
 const help = createHelpFeature(client);
 const twitter = await createTwitterFeature(client);
-const wordle = await createWordleFeature(client);
-const furdle = await createFurdleFeature(client);
+const wordle = await createWordleFeature(client, { furPoints });
+const furdle = await createFurdleFeature(client, { furPoints });
 const convert = createConvertFeature(client);
 const cookie = createCookieFeature(client);
 const currency = createCurrencyFeature(client);
@@ -94,7 +96,7 @@ const quoteBoard = await createQuoteBoardFeature(client);
 const counting = await createCountingFeature(client);
 const welcome = createWelcomeFeature(client);
 const hangman = createHangmanFeature(client);
-const trivia = await createTriviaFeature(client);
+const trivia = await createTriviaFeature(client, { furPoints });
 const duel = createDuelFeature(client, { goon });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
@@ -129,6 +131,7 @@ const interactionHandlers = [
   birthday.handleInteraction,
   restrictedAccess.handleInteraction,
   sticky.handleInteraction,
+  furPoints.handleInteraction,
   e621.handleInteraction,
 ];
 let shutdownMonitor;
@@ -229,6 +232,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void voiceChannels.initialize().catch(error => {
       console.error('Failed to initialize voice channels:', error);
+    });
+    void furPoints.initialize().catch(error => {
+      console.error('Failed to initialize Fur Points command:', error);
     });
     twitter.initialize();
     githubUpdates.initialize();

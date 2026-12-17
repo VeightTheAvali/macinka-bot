@@ -6,13 +6,21 @@ import { loadWordleCache, saveWordleCache } from './cache.js';
 import { devStatsCommand, myStatsCommand } from './command.js';
 import { createPlayerStatsEmbed, createWordleStatsEmbeds, createWordleStatusEmbed } from './embed.js';
 import { fetchWordleResultMessages, isWordleResultsMessage, toWordleResult } from './messages.js';
-import { calculateWordleStats } from './stats.js';
+import { calculateWordleStats, getResultDate, parseWordleResultText } from './stats.js';
 
 const WORDLE_SOURCE_CHANNEL_ID = CHANNELS.wordleSource;
 const WORDLE_OUTPUT_CHANNEL_ID = CHANNELS.wordleOutput;
 const WORDLE_STATS_STATE_PATH = new URL('../../.wordle-stats-state.json', import.meta.url);
 
-export async function createWordleFeature(client) {
+// Solved (not failed) results in a post: [{ userId, puzzleId }], one per member.
+export function solvedWordleResults(result, timeZone = WEATHER_TIMEZONE) {
+  if (!result) return [];
+  const puzzleId = getResultDate(result.createdTimestamp, timeZone);
+  const solved = parseWordleResultText(result.content).filter(entry => entry.guesses !== null);
+  return [...new Set(solved.map(entry => entry.userId))].map(userId => ({ userId, puzzleId }));
+}
+
+export async function createWordleFeature(client, { furPoints = null } = {}) {
   let latestStats = null;
   let wordleStatsMessage = null;
   let wordleStatsRefreshTimer = null;
@@ -273,8 +281,21 @@ export async function createWordleFeature(client) {
     setInterval(scheduleWordleStatsRefresh, 60 * 60 * 1000).unref();
   }
 
+  // Only posts seen live are rewarded, so the history scan at startup never pays out.
+  function rewardSolvers(message) {
+    if (!furPoints || message.channelId !== WORDLE_SOURCE_CHANNEL_ID) return;
+    for (const { userId, puzzleId } of solvedWordleResults(toWordleResult(message))) {
+      void furPoints.award('wordle', puzzleId, userId).catch(error => {
+        console.error('Failed to award Wordle Fur Points:', error);
+      });
+    }
+  }
+
   function handleMessageCreate(message) {
-    if (isWordleResultsMessage(message)) scheduleWordleStatsRefresh();
+    if (isWordleResultsMessage(message)) {
+      scheduleWordleStatsRefresh();
+      rewardSolvers(message);
+    }
   }
 
   function isTracked(messageId) {
@@ -294,6 +315,8 @@ export async function createWordleFeature(client) {
     void (async () => {
       const message = after.partial ? await after.fetch() : after;
       queueChange(message.id, toWordleResult(message));
+      // The results post is edited as more people finish.
+      rewardSolvers(message);
     })().catch(error => {
       console.error('Failed to read an edited Wordle message:', error);
     });

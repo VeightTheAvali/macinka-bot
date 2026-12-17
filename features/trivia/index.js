@@ -81,6 +81,7 @@ export async function createTriviaFeature(client, {
   random = Math.random,
   getQuestion = fetchQuestion,
   now = () => new Date(),
+  furPoints = null,
 } = {}) {
   const saved = await readJsonState(statePath);
   const state = {
@@ -173,8 +174,14 @@ export async function createTriviaFeature(client, {
       return;
     }
     await save();
+    const furPointsWon = result.status === 'correct' && furPoints
+      ? await furPoints.award('trivia', round.date, interaction.user.id).catch(error => {
+        console.error('Failed to award Trivia Fur Points:', error);
+        return 0;
+      })
+      : 0;
     const text = result.status === 'correct'
-      ? `✅ Correct! +${result.points} pt${result.first ? ' (first!)' : ''}. Streak: ${result.streak} day${result.streak === 1 ? '' : 's'}.`
+      ? `✅ Correct! +${result.points} pt${result.first ? ' (first!)' : ''}${furPointsWon ? `, +${furPointsWon} Fur Points 🐾` : ''}. Streak: ${result.streak} day${result.streak === 1 ? '' : 's'}.`
       : '❌ Wrong. The answer is revealed with the next question.';
     await interaction.reply({ content: text, flags: MessageFlags.Ephemeral });
 

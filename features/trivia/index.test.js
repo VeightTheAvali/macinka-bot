@@ -82,3 +82,39 @@ test('posts once a day after the post time and accepts button answers', async ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a correct answer also earns Fur Points once', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'trivia-'));
+  try {
+    const channel = {
+      id: 'home', name: 'wordle', isTextBased: () => true,
+      send: async () => ({ id: 'm1' }),
+      messages: { fetch: async () => ({ edit: async () => {} }) },
+      guild: { channels: { cache: { find: () => undefined } } },
+    };
+    const awards = [];
+    const furPoints = { award: async (...args) => (awards.push(args), 5) };
+    const feature = await createTriviaFeature({ channels: { fetch: async () => channel } }, {
+      statePath: path.join(dir, 's.json'), channelId: '', postTime: '12:00', random: () => 0.5,
+      getQuestion: async () => QUESTION, now: () => new Date('2026-12-14T11:30:00Z'), furPoints,
+    });
+    await feature.checkSchedule();
+    const replies = [];
+    const click = (userId, index) => feature.handleInteraction({
+      isButton: () => true,
+      customId: `trivia:2026-12-14:${index}`,
+      user: { id: userId },
+      message: { id: 'm1', edit: async () => {} },
+      reply: async payload => replies.push(payload.content),
+    });
+    const right = feature.state.current.correctIndex;
+    click('a', right);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    click('b', (right + 1) % 4);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(awards, [['trivia', '2026-12-14', 'a']]);
+    assert.match(replies[0], /\+5 Fur Points/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

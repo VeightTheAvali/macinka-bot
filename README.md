@@ -52,6 +52,8 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/trivia today` | Shows today's question and lets you answer. | Everyone |
 | `/trivia leaderboard` | Shows Trivia rankings. | Everyone |
 | `/trivia new` | Closes today's question and posts another. | Manage Messages |
+| `/furpoints balance` | Shows your or another member's Fur Points. | Everyone |
+| `/furpoints leaderboard` | Shows the top Fur Point earners. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
 | `/birthday remove` | Removes your saved birthday. | Everyone |
@@ -88,6 +90,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Sticky messages:** Moderators or the owner can set a Markdown message for a channel; it is reposted after each human message and removed when its configured duration expires.
 - **Events:** Event posts have Join, Maybe and Leave buttons. When the spots are full, people go on a waitlist and are DMed when a spot opens. Everyone with a spot is pinged an hour before; buttons are removed six hours after the start.
 - **Temporary voice channels:** Joining the create channel makes a voice channel in the same category, named after the member, and moves them into it. Only its owner can change it with `/voice`; it is deleted when empty, including leftovers after a restart.
+- **Fur Points:** Solving the daily Furdle, posting a solved Wordle result (failed X/6 results earn nothing) and answering the daily Trivia question correctly each give Fur Points once per member and puzzle. Amounts are set with `FUR_POINTS_FURDLE`, `FUR_POINTS_WORDLE` and `FUR_POINTS_TRIVIA`. Wordle points are given for result posts seen while the bot is running, not for history scanned at startup.
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
 - **Server activity:** Count messages by member, hour, weekday, and channel.
 - **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
@@ -126,6 +129,9 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # NSFW_INACTIVE_DAYS=14
    # NSFW_WARN_DAYS=2
    # VOICE_DEFAULT_LIMIT=0
+   # FUR_POINTS_FURDLE=10
+   # FUR_POINTS_WORDLE=5
+   # FUR_POINTS_TRIVIA=5
    # E621_BLACKLIST=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
@@ -180,6 +186,9 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `NSFW_INACTIVE_DAYS` | `14` | Days without activity before NSFW roles are removed. |
 | `NSFW_WARN_DAYS` | `2` | Days before removal that the member is warned by DM; `0` turns the warning off. |
 | `VOICE_DEFAULT_LIMIT` | `0` | User limit for new temporary voice channels (0 = no limit). |
+| `FUR_POINTS_FURDLE` | `10` | Fur Points for solving the daily Furdle. |
+| `FUR_POINTS_WORDLE` | `5` | Fur Points for a solved Wordle result. |
+| `FUR_POINTS_TRIVIA` | `5` | Fur Points for a correct daily Trivia answer. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
@@ -249,6 +258,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
 | `.nsfw-activity.json` | Each member's last activity, inactivity warnings, and exemptions. |
 | `.voice-channels.json` | Temporary voice channels and their owners. |
+| `.fur-points.json` | Fur Point balances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |
 | `.furdle-name-history.json` | The latest 20 Furdle name-list snapshots and add/restore audit details. |
