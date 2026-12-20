@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createNsfwInactivityFeature, inactivityAction } from './index.js';
+import { createNsfwInactivityFeature, formatLogLine, inactivityAction } from './index.js';
 
 const DAY = 86_400_000;
 
@@ -20,7 +20,8 @@ function makeMember(id, roleIds, { bot = false } = {}) {
   const roles = new Set(roleIds);
   const member = {
     id,
-    user: { id, bot },
+    displayName: `Display ${id}`,
+    user: { id, bot, username: id, tag: `${id}#0`, displayAvatarURL: () => null },
     dms: [],
     roles: {
       cache: { has: roleId => roles.has(roleId) },
@@ -33,7 +34,9 @@ function makeMember(id, roleIds, { bot = false } = {}) {
 }
 
 async function setup(members) {
-  const statePath = join(mkdtempSync(join(tmpdir(), 'nsfw-')), 'state.json');
+  const dir = mkdtempSync(join(tmpdir(), 'nsfw-'));
+  const statePath = join(dir, 'state.json');
+  const logPath = join(dir, 'logs', 'nsfw.log');
   const clock = { now: 1_000 * DAY };
   const logs = [];
   const roleList = [{ id: 'top', name: 'Top Gooner' }, { id: 'nsfw', name: 'gooner' }, { id: 'irl', name: 'IRL NSFW' }];
@@ -42,18 +45,18 @@ async function setup(members) {
     name: 'Server',
     roles: { cache: { get: id => roleList.find(role => role.id === id), find: predicate => roleList.find(predicate) } },
     members: { fetch: async () => new Map(members.map(member => [member.id, member])) },
-    channels: { cache: { find: () => ({ send: async payload => logs.push(payload.content) }) } },
+    channels: { fetch: async id => (id === 'dev' ? { id, send: async payload => logs.push(payload) } : null) },
   };
   const client = { guilds: { cache: new Map([['g', guild]]) } };
-  const make = () => createNsfwInactivityFeature(client, { statePath, nsfwRoleId: '', irlRoleId: 'irl', modLogChannelId: '', inactiveDays: 14, warnDays: 2, now: () => clock.now });
-  return { feature: await make(), make, clock, logs };
+  const make = () => createNsfwInactivityFeature(client, { statePath, logPath, nsfwRoleId: '', irlRoleId: 'irl', devChannelId: 'dev', inactiveDays: 14, warnDays: 2, now: () => clock.now });
+  return { feature: await make(), make, clock, logs, logPath };
 }
 
 test('first run starts counting instead of removing, then warns and removes inactive holders', async () => {
   const idle = makeMember('idle', ['nsfw', 'irl']);
   const active = makeMember('active', ['nsfw']);
   const bot = makeMember('bot', ['nsfw'], { bot: true });
-  const { feature, make, clock, logs } = await setup([idle, active, bot]);
+  const { feature, make, clock, logs, logPath } = await setup([idle, active, bot]);
 
   await feature.check();
   assert.equal(idle.held.size, 2, 'nobody loses roles on the first run');
@@ -73,7 +76,37 @@ test('first run starts counting instead of removing, then warns and removes inac
   assert.match(idle.dms[1], /nsfw-irl request/);
   assert.equal(active.held.size, 1);
   assert.equal(bot.held.size, 1);
-  assert.equal(logs.length, 1);
+  assert.equal(logs.length, 1, 'only the removal is announced in the dev channel');
+  const embed = logs[0].embeds[0].data;
+  assert.match(embed.fields[0].value, /<@idle>/);
+  assert.match(embed.fields[0].value, /Display idle \(@idle\)/);
+  assert.match(embed.fields[1].value, /gooner/);
+  assert.match(embed.fields[1].value, /IRL NSFW/);
+  assert.deepEqual(logs[0].allowedMentions, { parse: [] });
+
+  const lines = readFileSync(logPath, 'utf8').trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /WARNED .*Display idle \(@idle\) \[idle\] \| roles: gooner, IRL NSFW/);
+  assert.match(lines[1], /REMOVED .*\[idle\] .*inactive 14 days/);
+
+  let reply;
+  restarted.handleInteraction({
+    isChatInputCommand: () => true,
+    commandName: 'nsfw-activity',
+    guildId: 'g',
+    options: { getSubcommand: () => 'history', getUser: () => null },
+    reply: async payload => { reply = payload; },
+  });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.match(reply.embeds[0].data.description, /<@idle> \(Display idle \(@idle\)\) lost \*\*gooner, IRL NSFW\*\*/);
+});
+
+test('formatLogLine writes a readable line', () => {
+  const line = formatLogLine({
+    at: Date.UTC(2026, 11, 20, 21, 0), action: 'removed', guildName: 'Server', userId: '1', userName: '@pepa',
+    roles: ['gooner'], lastActive: Date.UTC(2026, 11, 6, 10, 30), inactiveDays: 14,
+  });
+  assert.equal(line, '2026-12-20 22:00 | REMOVED | @pepa [1] | roles: gooner | inactive 14 days | last active: 2026-12-06 11:30 | server: Server');
 });
 
 test('exempt members keep their roles', async () => {

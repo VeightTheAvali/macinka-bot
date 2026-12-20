@@ -1,16 +1,23 @@
 import { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { appendFile, mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHANNELS, COMMANDS, NSFW_INACTIVE_DAYS, NSFW_WARN_DAYS, ROLE_IDS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { findFeatureChannel } from '../../lib/find-channel.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
+import { getLocalDateTime } from '../../lib/time.js';
 
 const STATE_PATH = fileURLToPath(new URL('../../.nsfw-activity.json', import.meta.url));
+// Plain-text history of warnings and removals, one line each, for reading on the host.
+const LOG_PATH = fileURLToPath(new URL('../../logs/nsfw-inactivity.log', import.meta.url));
+// Removals kept in the state for /nsfw-activity history.
+const MAX_SAVED_REMOVALS = 500;
+const HISTORY_SHOWN = 15;
 const DAY_MS = 86_400_000;
 const CHECK_INTERVAL_MS = 60 * 60_000;
 // Activity is kept in memory and saved at most this often, so chat doesn't cause a write per message.
 const SAVE_INTERVAL_MS = 5 * 60_000;
-const MOD_LOG_NAME = /mod-?log/i;
 // Used when ROLE_IDS.nsfw is empty.
 // Exact match, so "Top Gooner" is not picked up.
 const NSFW_ROLE_NAME = /^gooner$/i;
@@ -25,10 +32,35 @@ export const nsfwActivityCommand = new SlashCommandBuilder()
     .addUserOption(option => option.setName('member').setDescription('Member').setRequired(true)))
   .addSubcommand(subcommand => subcommand.setName('check').setDescription("Show a member's last activity")
     .addUserOption(option => option.setName('member').setDescription('Member').setRequired(true)))
-  .addSubcommand(subcommand => subcommand.setName('exemptions').setDescription('List exempt members'));
+  .addSubcommand(subcommand => subcommand.setName('exemptions').setDescription('List exempt members'))
+  .addSubcommand(subcommand => subcommand.setName('history').setDescription('Show who recently lost NSFW roles for inactivity')
+    .addUserOption(option => option.setName('member').setDescription('Only show this member')));
 
 const key = (guildId, userId) => `${guildId}:${userId}`;
 const stamp = (at, style) => `<t:${Math.floor(at / 1000)}:${style}>`;
+
+function localTime(at) {
+  const { date, time } = getLocalDateTime(at);
+  return `${date} ${time}`;
+}
+
+function userLabel(member) {
+  const user = member.user ?? {};
+  const name = user.tag && !user.tag.endsWith('#0') ? user.tag : user.username;
+  const display = member.displayName ?? user.globalName;
+  if (!name) return member.id;
+  return display && display !== name ? `${display} (@${name})` : `@${name}`;
+}
+
+// One line of the inactivity log file.
+export function formatLogLine({ at, action, guildName, userId, userName, roles, lastActive, inactiveDays, removeAt }) {
+  const parts = [localTime(at), action.toUpperCase().padEnd(7), `${userName} [${userId}]`, `roles: ${roles.join(', ')}`];
+  if (action === 'removed') parts.push(`inactive ${inactiveDays} days`);
+  parts.push(`last active: ${lastActive ? localTime(lastActive) : 'unknown'}`);
+  if (removeAt) parts.push(`removal due: ${localTime(removeAt)}`);
+  parts.push(`server: ${guildName}`);
+  return parts.join(' | ');
+}
 
 // What to do with one role holder: 'remove', 'warn' or null.
 export function inactivityAction({ lastActive, warnedAt, now, inactiveDays, warnDays }) {
@@ -42,7 +74,9 @@ export async function createNsfwInactivityFeature(client, {
   statePath = STATE_PATH,
   nsfwRoleId = ROLE_IDS.nsfw,
   irlRoleId = ROLE_IDS.restrictedAccess,
-  modLogChannelId = CHANNELS.modLog,
+  // Removals are announced in the dev channel.
+  devChannelId = CHANNELS.adminAlerts,
+  logPath = LOG_PATH,
   inactiveDays = NSFW_INACTIVE_DAYS,
   warnDays = NSFW_WARN_DAYS,
   now = () => Date.now(),
@@ -52,6 +86,7 @@ export async function createNsfwInactivityFeature(client, {
     lastActive: saved.lastActive && typeof saved.lastActive === 'object' ? saved.lastActive : {},
     warned: saved.warned && typeof saved.warned === 'object' ? saved.warned : {},
     exempt: Array.isArray(saved.exempt) ? saved.exempt : [],
+    removals: Array.isArray(saved.removals) ? saved.removals : [],
   };
   let dirty = false;
   let checking = false;
@@ -110,11 +145,40 @@ export async function createNsfwInactivityFeature(client, {
     return lines.join('\n');
   }
 
-  async function modLog(guild, text) {
-    const channel = await findFeatureChannel(guild, modLogChannelId, MOD_LOG_NAME).catch(() => null);
-    await channel?.send?.({ content: text, allowedMentions: { parse: [] } }).catch(error => {
-      console.error('Could not log NSFW role removal:', error.message);
+  async function devLog(guild, payload) {
+    const channel = devChannelId
+      ? await findFeatureChannel(guild, devChannelId, /^$/).catch(() => null)
+      : null;
+    if (!channel?.send) {
+      console.error(`NSFW inactivity: dev channel ${devChannelId || '(not set)'} is not available, removal was not announced.`);
+      return;
+    }
+    await channel.send({ ...payload, allowedMentions: { parse: [] } }).catch(error => {
+      console.error('Could not announce NSFW role removal:', error.message);
     });
+  }
+
+  async function writeLog(entry) {
+    try {
+      await mkdir(dirname(logPath), { recursive: true });
+      await appendFile(logPath, `${formatLogLine(entry)}\n`);
+    } catch (error) {
+      console.error('Could not write the NSFW inactivity log file:', error.message);
+    }
+  }
+
+  function removalEmbed(member, removal) {
+    return new EmbedBuilder()
+      .setColor(0x9b59b6)
+      .setTitle('🔞 NSFW role removed for inactivity')
+      .setThumbnail(member.user?.displayAvatarURL?.() ?? null)
+      .addFields(
+        { name: 'Member', value: `<@${member.id}>\n${removal.userName}\n\`${member.id}\``, inline: true },
+        { name: 'Removed', value: removal.roles.map(name => `**${name}**`).join('\n'), inline: true },
+        { name: 'Last active', value: removal.lastActive ? `${stamp(removal.lastActive, 'F')}\n(${stamp(removal.lastActive, 'R')})` : 'unknown', inline: true },
+      )
+      .setFooter({ text: `No messages, reactions or voice for ${removal.inactiveDays} days` })
+      .setTimestamp(removal.at);
   }
 
   async function dm(member, content) {
@@ -144,6 +208,10 @@ export async function createNsfwInactivityFeature(client, {
         state.warned[id] = current;
         dirty = true;
         const removeAt = state.lastActive[id] + inactiveDays * DAY_MS;
+        await writeLog({
+          at: current, action: 'warned', guildName: guild.name, userId: member.id, userName: userLabel(member),
+          roles: held.map(({ role }) => role.name), lastActive: state.lastActive[id], removeAt,
+        });
         await dm(member, `Heads up: you haven't been active in **${guild.name}** for a while, so your NSFW role${held.length > 1 ? 's' : ''} will be removed ${stamp(removeAt, 'R')}. Send a message, react or hop in voice to keep ${held.length > 1 ? 'them' : 'it'}.`);
       } else if (action === 'remove') {
         try {
@@ -152,12 +220,25 @@ export async function createNsfwInactivityFeature(client, {
           console.error(`Failed to remove NSFW roles from ${member.id}:`, error.message);
           continue;
         }
+        const removal = {
+          at: current,
+          guildId: guild.id,
+          userId: member.id,
+          userName: userLabel(member),
+          roles: held.map(({ role }) => role.name),
+          lastActive: state.lastActive[id],
+          inactiveDays,
+        };
+        state.removals.push(removal);
+        if (state.removals.length > MAX_SAVED_REMOVALS) state.removals.splice(0, state.removals.length - MAX_SAVED_REMOVALS);
         delete state.warned[id];
         delete state.lastActive[id];
         dirty = true;
-        const names = held.map(({ role }) => role.name).join(', ');
+        console.log(`Removed NSFW roles (${removal.roles.join(', ')}) from ${removal.userName} [${member.id}] for inactivity.`);
+        const names = removal.roles.join(', ');
+        await writeLog({ ...removal, action: 'removed', guildName: guild.name });
         await dm(member, `Your **${names}** role${held.length > 1 ? 's were' : ' was'} removed in **${guild.name}** because you were inactive for ${inactiveDays} days.\n${howToGetBack(held)}`);
-        await modLog(guild, `🔞 Removed **${names}** from <@${member.id}> after ${inactiveDays} days of inactivity.`);
+        await devLog(guild, { embeds: [removalEmbed(member, removal)] });
       }
     }
   }
@@ -177,8 +258,29 @@ export async function createNsfwInactivityFeature(client, {
     }
   }
 
+  async function replyHistory(interaction) {
+    const filterUser = interaction.options.getUser('member');
+    const removals = state.removals
+      .filter(item => item.guildId === interaction.guildId && (!filterUser || item.userId === filterUser.id))
+      .slice(-HISTORY_SHOWN)
+      .reverse();
+    const lines = removals.map(item => (
+      `${stamp(item.at, 'd')} <@${item.userId}> (${item.userName}) lost **${item.roles.join(', ')}**`
+    ));
+    const embed = new EmbedBuilder()
+      .setColor(0x9b59b6)
+      .setTitle(filterUser ? 'NSFW inactivity removals for this member' : 'Recent NSFW inactivity removals')
+      .setDescription(lines.length ? lines.join('\n') : 'Nobody has lost an NSFW role for inactivity yet.')
+      .setFooter({ text: 'Full history: logs/nsfw-inactivity.log on the bot host' });
+    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  }
+
   async function handle(interaction) {
     const subcommand = interaction.options.getSubcommand();
+    if (subcommand === 'history') {
+      await replyHistory(interaction);
+      return;
+    }
     if (subcommand === 'exemptions') {
       const ids = state.exempt.filter(id => id.startsWith(`${interaction.guildId}:`)).map(id => `<@${id.split(':')[1]}>`);
       await interaction.reply({ content: ids.length ? `Exempt: ${ids.join(', ')}` : 'Nobody is exempt.', flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });

@@ -71,6 +71,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/e621` | Posts a random e621 image, optionally by tags. Only works in the channels listed in `E621_CHANNEL_IDS`. | Everyone |
 | `/nsfw-activity exempt` / `unexempt` | Exempts a member from NSFW-role inactivity removal, or removes the exemption. | Manage Roles |
 | `/nsfw-activity check` / `exemptions` | Shows a member's last activity, or lists exempt members. | Manage Roles |
+| `/nsfw-activity history` | Shows the last 15 members who lost NSFW roles for inactivity, optionally for one member. | Manage Roles |
 | `/sticky set` | Creates or replaces a Markdown sticky message for a channel and duration. | Manage Messages or server owner |
 | `/sticky remove` | Removes a channel's sticky message. | Manage Messages or server owner |
 
@@ -83,10 +84,11 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Quote board:** Text messages with at least three 🔥 reactions from others go to #citaty with the author, reply context and a count that grows 🔥 → ❤️‍🔥 → 🌋. Bots, the configured category and the quotes channel are ignored ([details](./features/quote-board/README.md)).
 - **Counting:** Validate each count, react to correct or incorrect turns, and maintain the record and rankings.
 - **Welcome cards:** Greet new members with a generated card or an embed fallback.
+- **Leave messages:** When a member leaves, say whether they left by themselves, were kicked or were banned, and by whom and why (read from the audit log, so the bot needs View Audit Log).
 - **Trivia:** Post a daily multiple-choice question and track answers, points, and streaks.
 - **Birthdays:** Announce each saved birthday once per member-local year, with an optional role for the day.
 - **Restricted access:** Members request the IRL NSFW role with the configured command, and the owner or a moderator approves or denies it from the private request channel.
-- **NSFW role inactivity:** The NSFW and IRL NSFW roles are removed after `NSFW_INACTIVE_DAYS` without messages, reactions or voice, with a DM warning first ([details](./features/nsfw-inactivity/README.md)).
+- **NSFW role inactivity:** The NSFW and IRL NSFW roles are removed after `NSFW_INACTIVE_DAYS` without messages, reactions or voice, with a DM warning first. Each removal is posted to the dev channel (`CHANNELS.adminAlerts`) and written to `logs/nsfw-inactivity.log` ([details](./features/nsfw-inactivity/README.md)).
 - **Sticky messages:** Moderators or the owner can set a Markdown message for a channel; it is reposted after each human message and removed when its configured duration expires.
 - **Events:** `/event` posts have Join, Maybe and Leave buttons with a waitlist once full, and everyone going is pinged an hour before.
 - **Temporary voice channels:** Joining the create channel gives a member their own voice channel, which only they can change with `/voice` and which is deleted when empty.
@@ -205,7 +207,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `CHANNELS.wordleSource` | Channel scanned for Wordle results. |
 | `CHANNELS.wordleOutput` | Wordle statistics board and Furdle command registration. |
 | `CHANNELS.twitterOutput` | New X post announcements. |
-| `CHANNELS.adminAlerts` | Bot errors and RAM reports only. |
+| `CHANNELS.adminAlerts` | Dev channel: bot errors, RAM reports and NSFW inactivity removals. |
 | `CHANNELS.restrictedAccessRequests` | Private channel where restricted-access requests are reviewed. |
 | `CHANNELS.restrictedAccess` | Channel restricted to the approved access role. |
 | `CHANNELS.botStatus` | Sticky online/offline status. |
@@ -214,6 +216,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `CHANNELS.quotes` | Quote board; empty discovers `citaty` or `quotes`. |
 | `CHANNELS.counting` | Counting game; empty discovers `counting` or `pocitani`. |
 | `CHANNELS.welcome` | Welcome cards; empty uses the system channel, then `welcome` or `vitejte`. |
+| `CHANNELS.memberLeaves` | Leave, kick and ban messages; empty uses the welcome channel. |
 | `CHANNELS.trivia` | Daily Trivia; empty discovers `trivia` or `kviz`, then uses the Wordle output channel. |
 | `CHANNELS.birthday` | Birthday announcements; empty discovers a text channel named `birthday` or `birthdays`. |
 | `CHANNELS.voiceCreate` | Voice channel members join to get a temporary channel; empty discovers one named like `Join to create` or `Vytvořit`. |
@@ -243,6 +246,7 @@ Invite the bot with the `bot` and `applications.commands` scopes. Grant the perm
 - Kick Members
 - Moderate Members
 - Move Members
+- View Audit Log (to tell kicks and bans apart from leaves)
 
 Moderation permissions enable the corresponding commands. `Manage Roles` is used for the top-Gooner role and, if configured, the birthday role; keep both roles below the bot's highest role. Users also need their own matching permissions to run restricted commands. The bot uses the Message Content, Server Members and Voice States gateway intents (Voice States needs no Developer Portal toggle); enable them in the Developer Portal.
 
@@ -257,7 +261,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.city-of-day-state.json` | Most recently posted city and date. |
 | `.counting-state.json` | Current count, record, and member rankings. |
 | `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
-| `.nsfw-activity.json` | Each member's last activity, inactivity warnings, and exemptions. |
+| `.nsfw-activity.json` | Each member's last activity, inactivity warnings, exemptions, and the last 500 inactivity removals. |
 | `.voice-channels.json` | Temporary voice channels and their owners. |
 | `.fur-points.json` | Fur Point balances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |

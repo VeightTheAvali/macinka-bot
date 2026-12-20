@@ -32,3 +32,5 @@ ngrok.exe
 start_bot.bat
 features/furdle/names.json
 .furdle-name-history.json
+.nsfw-activity.json
+logs/
