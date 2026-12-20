@@ -9,7 +9,8 @@
     "node": ">=22.x"
   },
   "scripts": {
-    "start": "node app.js",
+    "start": "node scripts/supervisor.js",
+    "start:direct": "node app.js",
     "test": "node --test",
     "birthdays:import": "node features/birthday/import-csv.js",
     "state:migrate": "node scripts/migrate-json-state.js"

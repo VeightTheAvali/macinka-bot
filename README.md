@@ -11,6 +11,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/devstats` | Shows saved Wordle stats and the cache file. | Members with the configured Developer role |
 | `/usage` | Shows how often each command and subcommand was used, and by how many people, over the last 7 or 30 days or all time, plus the registered commands nobody used. | Members with the configured Developer role |
 | `/status` | Shows uptime, memory, Discord ping, the running git commit and every bot instance online, so a second copy of the bot running by mistake shows up. | Members with the configured Developer role |
+| `/update` | Pulls the latest commits for the checked-out branch from GitHub, runs `npm install` when dependencies changed, checks the changed files parse, and restarts the bot. `restart: true` restarts even with nothing new. Needs the bot to run through `npm start` (or pm2). | Members with the configured Developer role |
 | `/goon use` | Adds one to your Goon count. | Everyone |
 | `/goon reset` | Resets a member's count. | Manage Messages |
 | `/goon decrease` | Subtracts points from a member. | Manage Messages |
@@ -154,6 +155,8 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    npm start
    ```
 
+   `npm start` runs the bot through `scripts/supervisor.js`, which starts it again when `/update` restarts it; any other exit stops it as before. `npm run start:direct` runs `node app.js` without the supervisor, and then `/update` can pull but not restart.
+
 Before the bot's first startup against this Firestore project, migrate the existing local JSON state from the machine that has the current state files:
 
 ```sh
@@ -194,7 +197,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `FUR_POINTS_FURDLE` | `10` | Fur Points for solving the daily Furdle. |
 | `FUR_POINTS_WORDLE` | `5` | Fur Points for a solved Wordle result. |
 | `FUR_POINTS_TRIVIA` | `5` | Fur Points for a correct daily Trivia answer. |
-| `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. |
+| `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. `/update` also uses it to pull when git on the host has no saved GitHub login. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
 | `FFMPEG_PATH` | Bundled `ffmpeg-static` binary | Optional path to a custom FFmpeg executable. |
@@ -230,7 +233,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `ROLE_IDS.nsfw` | Self-assigned NSFW role removed after inactivity; empty finds the role named `gooner`. |
 | `ROLE_IDS.restrictedAccessModerators` | Role allowed to approve or deny restricted-access requests. |
 | `COMMANDS.restrictedAccess` | Slash-command name for requesting restricted access (default: `nsfw-irl`). |
-| `DEVELOPER_ROLE_NAME` | Role allowed to use the developer commands `/devstats`, `/usage` and `/status` (default: `Developer`). |
+| `DEVELOPER_ROLE_NAME` | Role allowed to use the developer commands `/devstats`, `/usage`, `/status` and `/update` (default: `Developer`). |
 
 ## Bot permissions
 
@@ -261,6 +264,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | --- | --- |
 | `.bot-instances.json` | Running bot instances (host, process ID, commit, start time) and their last heartbeat. |
 | `.bot-status-state.json` | Status message ID, online state, and heartbeat. |
+| `.bot-update-pending.json` | The `/update` reply to edit once the bot is back after a restart. |
 | `.birthdays.json` | Member birthday month/day, optional timezone, and announcement/role history. |
 | `.command-usage.json` | Slash-command use counts, people and last use per command, with daily counts for the last 120 days. |
 | `.city-of-day-state.json` | Most recently posted city and date. |

@@ -16,6 +16,7 @@ import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
 import { createBotStatusFeature } from './features/bot-status/index.js';
 import { createDevStatusFeature } from './features/dev-status/index.js';
+import { createSelfUpdateFeature } from './features/self-update/index.js';
 import { createQuoteBoardFeature } from './features/quote-board/index.js';
 import { createStatsFeature } from './features/stats/index.js';
 import { createCountingFeature } from './features/counting/index.js';
@@ -36,6 +37,7 @@ import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
+import { RESTART_EXIT_CODE } from './lib/restart.js';
 import {
   formatMemoryChangeMessage,
   formatMemoryUsageMessage,
@@ -99,6 +101,10 @@ const botStatus = createBotStatusFeature(client);
 const devStatus = createDevStatusFeature(client, {
   notify: content => adminAlerts.send(content),
 });
+const selfUpdate = createSelfUpdateFeature(client, {
+  notify: content => adminAlerts.send(content),
+  requestRestart: () => restartBot(),
+});
 const stats = await createStatsFeature(client);
 const quoteBoard = await createQuoteBoardFeature(client);
 const counting = await createCountingFeature(client);
@@ -125,6 +131,7 @@ const interactionHandlers = [
   },
   help.handleInteraction,
   devStatus.handleInteraction,
+  selfUpdate.handleInteraction,
   furdle.handleInteraction,
   convert.handleInteraction,
   cookie.handleInteraction,
@@ -194,6 +201,9 @@ client.once(Events.ClientReady, readyClient => {
       console.error('Failed to initialize status command:', error);
     });
     devStatus.start();
+    void selfUpdate.initialize().catch(error => {
+      console.error('Failed to initialize update command:', error);
+    });
     void furdle.initialize().catch(error => {
       console.error('Failed to initialize furdle command:', error);
     });
@@ -392,6 +402,13 @@ async function stopBot() {
   })();
 
   return shutdownPromise;
+}
+
+// Used by /update: exit with the code that makes the npm start supervisor (or pm2) start
+// the bot again with the code that was just pulled.
+async function restartBot() {
+  await stopBot();
+  process.exit(RESTART_EXIT_CODE);
 }
 
 process.once('SIGINT', () => {
