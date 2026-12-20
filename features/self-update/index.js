@@ -18,9 +18,33 @@ const NPM_TIMEOUT_MS = 5 * 60_000;
 export const updateCommand = new SlashCommandBuilder()
   .setName('update')
   .setDescription('Developers: pull the latest code from GitHub and restart the bot')
-  .addBooleanOption(option => option
+  .addStringOption(option => option
     .setName('restart')
-    .setDescription('Restart even when there is nothing new to pull'));
+    .setDescription('How to restart (also restarts when there is nothing new to pull)')
+    .addChoices(
+      { name: 'Restart with ngrok', value: 'with-ngrok' },
+      { name: 'Restart without ngrok', value: 'without-ngrok' },
+    ));
+
+const NGROK_API_URL = 'http://127.0.0.1:4040/api/tunnels';
+
+// The public URL of the ngrok tunnel running on this machine, or null when there is none.
+export async function readNgrokUrl({ fetchImpl = fetch, attempts = 10, delayMs = 1_000 } = {}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetchImpl(NGROK_API_URL, { signal: AbortSignal.timeout(3_000) });
+      if (response.ok) {
+        const { tunnels = [] } = await response.json();
+        const tunnel = tunnels.find(item => item.public_url?.startsWith('https://')) ?? tunnels[0];
+        if (tunnel?.public_url) return tunnel.public_url;
+      }
+    } catch {
+      // ngrok is not up yet.
+    }
+    if (attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, delayMs));
+  }
+  return null;
+}
 
 function runCommand(command, args, { cwd = REPO_DIR, timeout = NPM_TIMEOUT_MS, shell = false } = {}) {
   return new Promise((resolve, reject) => {
@@ -126,7 +150,7 @@ export async function pullLatest({
       result.installed = true;
     } catch (error) {
       throw new UpdateError(
-        `Pulled ${from} → ${to}, but npm install failed, so the bot keeps running the old code. Fix it and run /update restart:true.`,
+        `Pulled ${from} → ${to}, but npm install failed, so the bot keeps running the old code. Fix it and run /update with a restart option.`,
         errorOutput(error),
       );
     }
@@ -165,6 +189,7 @@ export function createSelfUpdateFeature(client, {
   restartMode = detectRestartMode(),
   pull = options => pullLatest(options),
   currentCommit = async () => (await runGit(['rev-parse', '--short', 'HEAD'])).stdout,
+  ngrokUrl = () => readNgrokUrl(),
   statePath = PENDING_PATH,
   now = () => new Date(),
 } = {}) {
@@ -183,7 +208,9 @@ export function createSelfUpdateFeature(client, {
     busy = true;
     try {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const forceRestart = interaction.options.getBoolean('restart') ?? false;
+      const restartChoice = interaction.options.getString('restart');
+      const forceRestart = Boolean(restartChoice);
+      const withNgrok = restartChoice === 'with-ngrok';
 
       let result;
       try {
@@ -198,7 +225,14 @@ export function createSelfUpdateFeature(client, {
 
       const summary = describeUpdate(result);
       if (!result.commits.length && !forceRestart) {
-        await interaction.editReply({ content: `${summary} Nothing to restart; use \`restart: true\` to restart anyway.` });
+        await interaction.editReply({ content: `${summary} Nothing to restart; pick a \`restart\` option to restart anyway.` });
+        return;
+      }
+
+      if (withNgrok && restartMode === 'pm2') {
+        await interaction.editReply({
+          content: `${summary}\n⚠️ Restarting ngrok only works when the bot runs through \`npm start\`, not pm2. Use "Restart without ngrok" and restart ngrok by hand.`,
+        });
         return;
       }
 
@@ -217,12 +251,14 @@ export function createSelfUpdateFeature(client, {
         to: result.to,
         requestedBy: interaction.user?.id ?? null,
         requestedAt: now().toISOString(),
+        withNgrok,
       });
-      await interaction.editReply({ content: `${summary}\n🔄 Restarting now. This message changes once the bot is back.` });
-      await notify(`🔄 <@${interaction.user?.id}> ran /update: \`${result.from}\` → \`${result.to}\`${result.commits.length ? ` (${result.commits.length} new)` : ' (restart only)'}. Restarting.`)
+      const how = withNgrok ? 'Restarting ngrok and the bot now' : 'Restarting now';
+      await interaction.editReply({ content: `${summary}\n🔄 ${how}. This message changes once the bot is back.` });
+      await notify(`🔄 <@${interaction.user?.id}> ran /update: \`${result.from}\` → \`${result.to}\`${result.commits.length ? ` (${result.commits.length} new)` : ' (restart only)'}. Restarting${withNgrok ? ' with ngrok' : ''}.`)
         .catch(error => console.error('Failed to announce /update:', error));
       console.log(`Restarting after /update (${result.from} -> ${result.to}).`);
-      await requestRestart();
+      await requestRestart({ withNgrok });
     } finally {
       busy = false;
     }
@@ -241,9 +277,16 @@ export function createSelfUpdateFeature(client, {
       // Keep the commit /update pulled.
     }
     const tookSeconds = Math.max(0, Math.round((now().getTime() - Date.parse(pending.requestedAt)) / 1000));
-    const back = running === pending.to
+    let back = running === pending.to
       ? `✅ Back online on \`${running}\` after ${tookSeconds}s.`
       : `⚠️ Back online after ${tookSeconds}s, but running \`${running}\` instead of \`${pending.to}\`.`;
+
+    if (pending.withNgrok) {
+      const url = await ngrokUrl().catch(() => null);
+      back += url
+        ? `\n🌐 ngrok restarted: ${url}`
+        : '\n⚠️ ngrok did not come back up. Check NGROK_PATH and the ngrok login on the host.';
+    }
 
     await notify(back).catch(error => console.error('Failed to announce the restart:', error));
     if (now().getTime() - Date.parse(pending.requestedAt) > REPLY_TOKEN_MS) return;

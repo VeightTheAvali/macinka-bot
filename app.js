@@ -38,7 +38,7 @@ import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
-import { RESTART_EXIT_CODE } from './lib/restart.js';
+import { restartExitCode } from './lib/restart.js';
 import {
   formatMemoryChangeMessage,
   formatMemoryUsageMessage,
@@ -104,7 +104,7 @@ const devStatus = createDevStatusFeature(client, {
 });
 const selfUpdate = createSelfUpdateFeature(client, {
   notify: content => adminAlerts.send(content),
-  requestRestart: () => restartBot(),
+  requestRestart: options => restartBot(options),
 });
 const stats = await createStatsFeature(client);
 const quoteBoard = await createQuoteBoardFeature(client);
@@ -414,10 +414,10 @@ async function stopBot() {
 }
 
 // Used by /update: exit with the code that makes the npm start supervisor (or pm2) start
-// the bot again with the code that was just pulled.
-async function restartBot() {
+// the bot again with the code that was just pulled, restarting ngrok too when asked.
+async function restartBot({ withNgrok = false } = {}) {
   await stopBot();
-  process.exit(RESTART_EXIT_CODE);
+  process.exit(restartExitCode({ withNgrok }));
 }
 
 process.once('SIGINT', () => {

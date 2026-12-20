@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createSelfUpdateFeature, describeUpdate, pullLatest, UpdateError } from './index.js';
+import { createSelfUpdateFeature, describeUpdate, pullLatest, readNgrokUrl, UpdateError } from './index.js';
 
 function sh(cwd, ...args) {
   return execFileSync('git', args, {
@@ -99,7 +99,7 @@ test('retries the fetch with GITHUB_TOKEN when plain git has no access', async (
 });
 
 
-function interaction({ developer = true, restart = false } = {}) {
+function interaction({ developer = true, restart = null } = {}) {
   const calls = [];
   return {
     calls,
@@ -110,7 +110,7 @@ function interaction({ developer = true, restart = false } = {}) {
     isChatInputCommand: () => true,
     inCachedGuild: () => true,
     member: { roles: { cache: [{ name: developer ? 'Developer' : 'Member' }] } },
-    options: { getBoolean: () => restart },
+    options: { getString: () => restart },
     reply: async payload => { calls.push(['reply', payload]); },
     deferReply: async payload => { calls.push(['defer', payload]); },
     editReply: async payload => { calls.push(['edit', payload]); },
@@ -148,10 +148,11 @@ test('/update pulls, restarts and reports back after the restart', async () => {
   const statePath = path.join(directory, '.bot-update-pending.json');
   const notes = [];
   let restarts = 0;
+  const restartOptions = [];
   let clock = new Date('2026-12-20T20:00:00Z');
   const feature = createSelfUpdateFeature({}, {
     restartMode: 'supervisor',
-    requestRestart: async () => { restarts += 1; },
+    requestRestart: async options => { restarts += 1; restartOptions.push(options); },
     notify: async content => { notes.push(content); },
     pull: async () => PULLED,
     statePath,
@@ -163,6 +164,7 @@ test('/update pulls, restarts and reports back after the restart', async () => {
   await waitFor(() => assert.equal(restarts, 1));
   assert.match(request.calls.at(-1)[1].content, /Pulled 1 commit.*\n.*feat: new thing.*\n🔄 Restarting now/s);
   assert.match(notes[0], /<@dev-1> ran \/update: `aaa1111` → `bbb2222`/);
+  assert.deepEqual(restartOptions, [{ withNgrok: false }]);
 
   // The next process finds the pending note and edits the original reply.
   clock = new Date('2026-12-20T20:00:12Z');
@@ -221,4 +223,60 @@ test('shows why an update failed', async () => {
   feature.handleInteraction(request);
   await settle();
   assert.match(request.calls.at(-1)[1].content, /❌ Could not fetch from GitHub\.\n```\nfatal: Authentication failed\n```/);
+});
+
+test('"Restart with ngrok" restarts ngrok too and posts its new URL', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'self-update-ngrok-'));
+  const statePath = path.join(directory, '.bot-update-pending.json');
+  const notes = [];
+  const restartOptions = [];
+  const clock = new Date('2026-12-20T20:00:00Z');
+  const feature = createSelfUpdateFeature({}, {
+    restartMode: 'supervisor',
+    requestRestart: async options => { restartOptions.push(options); },
+    notify: async content => { notes.push(content); },
+    pull: async () => ({ ...PULLED, to: PULLED.from, commits: [], changedFiles: [] }),
+    statePath,
+    now: () => clock,
+  });
+  const request = interaction({ restart: 'with-ngrok' });
+  feature.handleInteraction(request);
+  await waitFor(() => assert.deepEqual(restartOptions, [{ withNgrok: true }]));
+  assert.match(request.calls.at(-1)[1].content, /Restarting ngrok and the bot now/);
+  assert.match(notes[0], /\(restart only\)\. Restarting with ngrok\./);
+
+  const patches = [];
+  const restarted = createSelfUpdateFeature({ rest: { patch: async (route, options) => { patches.push(options); } } }, {
+    notify: async content => { notes.push(content); },
+    currentCommit: async () => PULLED.from,
+    ngrokUrl: async () => 'https://example.ngrok-free.app',
+    statePath,
+    now: () => clock,
+  });
+  await restarted.reportRestart();
+  assert.match(patches[0].body.content, /🌐 ngrok restarted: https:\/\/example\.ngrok-free\.app$/);
+});
+
+test('"Restart with ngrok" is refused under pm2, which cannot restart ngrok', async () => {
+  let restarts = 0;
+  const feature = createSelfUpdateFeature({}, {
+    restartMode: 'pm2',
+    requestRestart: async () => { restarts += 1; },
+    pull: async () => PULLED,
+  });
+  const request = interaction({ restart: 'with-ngrok' });
+  feature.handleInteraction(request);
+  await settle();
+  assert.match(request.calls.at(-1)[1].content, /only works when the bot runs through `npm start`/);
+  assert.equal(restarts, 0);
+});
+
+test('reads the ngrok tunnel URL from its local API', async () => {
+  const url = await readNgrokUrl({
+    attempts: 2,
+    delayMs: 1,
+    fetchImpl: async () => ({ ok: true, json: async () => ({ tunnels: [{ public_url: 'http://x' }, { public_url: 'https://y.ngrok.app' }] }) }),
+  });
+  assert.equal(url, 'https://y.ngrok.app');
+  assert.equal(await readNgrokUrl({ attempts: 2, delayMs: 1, fetchImpl: async () => { throw new Error('down'); } }), null);
 });

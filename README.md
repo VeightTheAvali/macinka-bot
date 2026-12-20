@@ -11,7 +11,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/devstats` | Shows saved Wordle stats and the cache file. | Members with the configured Developer role |
 | `/usage` | Shows how often each command and subcommand was used, and by how many people, over the last 7 or 30 days or all time, plus the registered commands nobody used. | Members with the configured Developer role |
 | `/status` | Shows uptime, memory, Discord ping, the running git commit and every bot instance online, so a second copy of the bot running by mistake shows up. | Members with the configured Developer role |
-| `/update` | Pulls the latest commits for the checked-out branch from GitHub, runs `npm install` when dependencies changed, checks the changed files parse, and restarts the bot. `restart: true` restarts even with nothing new. Needs the bot to run through `npm start` (or pm2). | Members with the configured Developer role |
+| `/update` | Pulls the latest commits for the checked-out branch from GitHub, runs `npm install` when dependencies changed, checks the changed files parse, and restarts the bot. The `restart` option ("Restart with ngrok" or "Restart without ngrok") restarts even with nothing new; with ngrok, the webhook tunnel is restarted too and its new URL is posted. Needs the bot to run through `npm start` (or pm2). | Members with the configured Developer role |
 | `/goon use` | Adds one to your Goon count. | Everyone |
 | `/goon reset` | Resets a member's count. | Manage Messages |
 | `/goon decrease` | Subtracts points from a member. | Manage Messages |
@@ -159,7 +159,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    npm start
    ```
 
-   `npm start` runs the bot through `scripts/supervisor.js`, which starts it again when `/update` restarts it; any other exit stops it as before. `npm run start:direct` runs `node app.js` without the supervisor, and then `/update` can pull but not restart.
+   `npm start` runs the bot through `scripts/supervisor.js`, which starts it again when `/update` restarts it; any other exit stops it as before. `npm run start:direct` runs `node app.js` without the supervisor, and then `/update` can pull but not restart. "Restart with ngrok" makes the supervisor stop every running ngrok (also one started by a script) and start `ngrok http <PORT>` again before the bot comes back.
 
 Before the bot's first startup against this Firestore project, migrate the existing local JSON state from the machine that has the current state files:
 
@@ -204,6 +204,9 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. `/update` also uses it to pull when git on the host has no saved GitHub login. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
+| `NGROK_PATH` | `ngrok.exe` in the bot folder on Windows, else `ngrok` | ngrok executable used by `/update` → "Restart with ngrok". |
+| `NGROK_DOMAIN` | Unset | Reserved ngrok domain for the tunnel, so the GitHub webhook URL stays the same. |
+| `NGROK_ARGS` | `http <PORT>` (plus `--domain` when set) | Full ngrok arguments, if the tunnel needs other options. |
 | `FFMPEG_PATH` | Bundled `ffmpeg-static` binary | Optional path to a custom FFmpeg executable. |
 
 ### Channel and role settings
