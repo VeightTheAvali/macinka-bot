@@ -40,7 +40,7 @@ test('registers and replies to the help command', async () => {
   assert.equal(replyPayload.embeds[0].data.title, 'Bot commands');
   assert.deepEqual(
     replyPayload.embeds[0].data.fields.map(field => field.name),
-    ['/help', '/mystats', '/devstats', '/goon use', '/goon reset|decrease|increase|set', '/leaderboard', '/furdle start|guess|giveup', '/furdle add', '/furdle snapshot save|list|restore', '/convert file|gif', '/cookie', '/currency', '/remind me|channel|list|cancel', '/stats server|user', '🔥 Quote board', '/counting', '/welcome preview', '/hangman start|guess|stop', '/trivia today|leaderboard', '/furpoints balance|leaderboard', '/duel', '/event create|list|edit|kick|cancel', '/voice name|limit|transfer|claim', '/e621', 'Moderators'],
+    ['/help', '/mystats', 'Developers', '/goon use', '/goon reset|decrease|increase|set', '/leaderboard', '/furdle start|guess|giveup', '/furdle add', '/furdle snapshot save|list|restore', '/convert file|gif', '/cookie', '/currency', '/remind me|channel|list|cancel', '/stats server|user', '🔥 Quote board', '/counting', '/welcome preview', '/hangman start|guess|stop', '/trivia today|leaderboard', '/furpoints balance|leaderboard', '/duel', '/event create|list|edit|kick|cancel', '/voice name|limit|transfer|claim', '/e621', 'Moderators'],
   );
 });
 

@@ -2,6 +2,7 @@ import { unlinkSync, writeFileSync } from 'node:fs';
 import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { createCityOfDayFeature } from './features/city-of-day/index.js';
 import { createCookieFeature } from './features/cookie/index.js';
+import { createCommandUsageFeature } from './features/command-usage/index.js';
 import { createConvertFeature } from './features/convert/index.js';
 import { createCurrencyFeature } from './features/currency/index.js';
 import { createFurdleFeature } from './features/furdle/index.js';
@@ -83,6 +84,7 @@ const weather = await createWeatherFeature(client);
 const cityOfDay = await createCityOfDayFeature(client);
 const goon = await createGoonFeature(client);
 const help = createHelpFeature(client);
+const commandUsage = await createCommandUsageFeature(client);
 const twitter = await createTwitterFeature(client);
 const wordle = await createWordleFeature(client, { furPoints });
 const furdle = await createFurdleFeature(client, { furPoints });
@@ -110,6 +112,7 @@ const nsfwInactivity = await createNsfwInactivityFeature(client);
 const voiceChannels = await createVoiceChannelsFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
+  commandUsage.handleInteraction,
   wordle.handleInteraction,
   interaction => {
     void goon.handleInteraction(interaction).catch(error => {
@@ -178,6 +181,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void help.initialize().catch(error => {
       console.error('Failed to initialize help command:', error);
+    });
+    void commandUsage.initialize().catch(error => {
+      console.error('Failed to initialize usage command:', error);
     });
     void furdle.initialize().catch(error => {
       console.error('Failed to initialize furdle command:', error);
@@ -346,6 +352,11 @@ async function stopBot() {
       await stats.flush();
     } catch (error) {
       console.error('Failed to save server stats before shutdown:', error);
+    }
+    try {
+      await commandUsage.flush();
+    } catch (error) {
+      console.error('Failed to save command usage before shutdown:', error);
     }
     try {
       await nsfwInactivity.flush();

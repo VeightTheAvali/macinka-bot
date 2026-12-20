@@ -9,6 +9,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/help` | Lists available commands. | Everyone |
 | `/mystats` | Shows your Wordle history and chart. | Everyone |
 | `/devstats` | Shows saved Wordle stats and the cache file. | Members with the configured Developer role |
+| `/usage` | Shows how often each command and subcommand was used, and by how many people, over the last 7 or 30 days or all time, plus the registered commands nobody used. | Members with the configured Developer role |
 | `/goon use` | Adds one to your Goon count. | Everyone |
 | `/goon reset` | Resets a member's count. | Manage Messages |
 | `/goon decrease` | Subtracts points from a member. | Manage Messages |
@@ -227,7 +228,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `ROLE_IDS.nsfw` | Self-assigned NSFW role removed after inactivity; empty finds the role named `gooner`. |
 | `ROLE_IDS.restrictedAccessModerators` | Role allowed to approve or deny restricted-access requests. |
 | `COMMANDS.restrictedAccess` | Slash-command name for requesting restricted access (default: `nsfw-irl`). |
-| `DEVELOPER_ROLE_NAME` | Role allowed to use `/devstats` (default: `Developer`). |
+| `DEVELOPER_ROLE_NAME` | Role allowed to use the developer commands `/devstats` and `/usage` (default: `Developer`). |
 
 ## Bot permissions
 
@@ -258,6 +259,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | --- | --- |
 | `.bot-status-state.json` | Status message ID, online state, and heartbeat. |
 | `.birthdays.json` | Member birthday month/day, optional timezone, and announcement/role history. |
+| `.command-usage.json` | Slash-command use counts, people and last use per command, with daily counts for the last 120 days. |
 | `.city-of-day-state.json` | Most recently posted city and date. |
 | `.counting-state.json` | Current count, record, and member rankings. |
 | `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
