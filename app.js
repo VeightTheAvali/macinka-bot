@@ -33,6 +33,7 @@ import { createEventFeature } from './features/event/index.js';
 import { createNsfwInactivityFeature } from './features/nsfw-inactivity/index.js';
 import { createVoiceChannelsFeature } from './features/voice-channels/index.js';
 import { createFurPointsFeature } from './features/fur-points/index.js';
+import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
@@ -120,6 +121,7 @@ const e621 = createE621Feature(client);
 const event = await createEventFeature(client);
 const nsfwInactivity = await createNsfwInactivityFeature(client);
 const voiceChannels = await createVoiceChannelsFeature(client);
+const reactionRoles = await createReactionRolesFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   commandUsage.handleInteraction,
@@ -151,6 +153,7 @@ const interactionHandlers = [
   sticky.handleInteraction,
   furPoints.handleInteraction,
   e621.handleInteraction,
+  reactionRoles.handleInteraction,
 ];
 let shutdownMonitor;
 let shutdownPromise;
@@ -264,6 +267,9 @@ client.once(Events.ClientReady, readyClient => {
     void furPoints.initialize().catch(error => {
       console.error('Failed to initialize Fur Points command:', error);
     });
+    void reactionRoles.initialize().catch(error => {
+      console.error('Failed to initialize role menu command:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore().catch(error => {
@@ -306,6 +312,9 @@ client.on(Events.MessageBulkDelete, messages => messages.forEach(wordle.handleMe
 client.on(Events.MessageCreate, stats.handleMessageCreate);
 client.on(Events.MessageReactionAdd, quoteBoard.handleReactionAdd);
 client.on(Events.MessageReactionRemove, quoteBoard.handleReactionRemove);
+client.on(Events.MessageReactionAdd, reactionRoles.handleReactionAdd);
+client.on(Events.MessageReactionRemove, reactionRoles.handleReactionRemove);
+client.on(Events.MessageDelete, reactionRoles.handleMessageDelete);
 client.on(Events.MessageCreate, counting.handleMessageCreate);
 client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
 client.on(Events.GuildMemberRemove, memberLeaves.handleMemberRemove);

@@ -77,6 +77,9 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/nsfw-activity history` | Shows the last 15 members who lost NSFW roles for inactivity, optionally for one member. | Manage Roles |
 | `/sticky set` | Creates or replaces a Markdown sticky message for a channel and duration. | Manage Messages or server owner |
 | `/sticky remove` | Removes a channel's sticky message. | Manage Messages or server owner |
+| `/rolemenu create` | Posts a "Role Menu: <title>" message that members react to. | Manage Roles or server owner |
+| `/rolemenu add` / `remove` | Adds or removes an emoji and its role on a menu (message ID or link). The role must be below the bot's and your highest role. | Manage Roles or server owner |
+| `/rolemenu list` | Lists the server's role menus with links. | Manage Roles or server owner |
 
 ## Automatic features
 
@@ -92,6 +95,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Birthdays:** Announce each saved birthday once per member-local year, with an optional role for the day.
 - **Restricted access:** Members request the IRL NSFW role with the configured command, and the owner or a moderator approves or denies it from the private request channel.
 - **NSFW role inactivity:** The NSFW and IRL NSFW roles are removed after `NSFW_INACTIVE_DAYS` without messages, reactions or voice, with a DM warning first. Each removal is posted to the dev channel (`CHANNELS.adminAlerts`) and written to `logs/nsfw-inactivity.log` ([details](./features/nsfw-inactivity/README.md)).
+- **Reaction role menus:** Members react to a role menu to get its role and remove the reaction to lose it. Deleting the menu message removes the menu.
 - **Sticky messages:** Moderators or the owner can set a Markdown message for a channel; it is reposted after each human message and removed when its configured duration expires.
 - **Events:** `/event` posts have Join, Maybe and Leave buttons with a waitlist once full, and everyone going is pinged an hour before.
 - **Temporary voice channels:** Joining the create channel gives a member their own voice channel, which only they can change with `/voice` and which is deleted when empty.
@@ -284,6 +288,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.reminders.json` | Scheduled reminders and repeat settings. |
 | `.server-stats.json` | Per-member and per-channel activity totals. |
 | `.sticky-messages.json` | Sticky message content, channel, and expiration time. |
+| `.reaction-roles.json` | Role menus: message, channel, title, and emoji-to-role pairs. |
 | `.trivia-state.json` | Trivia rounds, answers, scores, and streaks. |
 | `.twitter-posts-state.json` | Last-seen post IDs for configured X accounts. |
 | `.weather-message.json` | Weather message ID and date for hourly updates. |
