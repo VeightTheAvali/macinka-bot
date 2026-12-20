@@ -18,6 +18,7 @@ import { createQuoteBoardFeature } from './features/quote-board/index.js';
 import { createStatsFeature } from './features/stats/index.js';
 import { createCountingFeature } from './features/counting/index.js';
 import { createWelcomeFeature } from './features/welcome/index.js';
+import { createMemberLeavesFeature } from './features/member-leaves/index.js';
 import { createHangmanFeature } from './features/hangman/index.js';
 import { createTriviaFeature } from './features/trivia/index.js';
 import { createDuelFeature } from './features/duel/index.js';
@@ -62,8 +63,9 @@ const client = new Client({
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.GuildVoiceStates,
   ],
-  // Needed to hear about edits, deletions and reactions on messages sent before this run.
-  partials: [Partials.Message, Partials.Reaction, Partials.User],
+  // Needed to hear about edits, deletions and reactions on messages sent before this run,
+  // and about members leaving who were not cached.
+  partials: [Partials.Message, Partials.Reaction, Partials.User, Partials.GuildMember],
 });
 
 const originalConsoleError = console.error.bind(console);
@@ -95,6 +97,7 @@ const stats = await createStatsFeature(client);
 const quoteBoard = await createQuoteBoardFeature(client);
 const counting = await createCountingFeature(client);
 const welcome = createWelcomeFeature(client);
+const memberLeaves = createMemberLeavesFeature(client);
 const hangman = createHangmanFeature(client);
 const trivia = await createTriviaFeature(client, { furPoints });
 const duel = createDuelFeature(client, { goon });
@@ -280,6 +283,7 @@ client.on(Events.MessageReactionAdd, quoteBoard.handleReactionAdd);
 client.on(Events.MessageReactionRemove, quoteBoard.handleReactionRemove);
 client.on(Events.MessageCreate, counting.handleMessageCreate);
 client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
+client.on(Events.GuildMemberRemove, memberLeaves.handleMemberRemove);
 client.on(Events.MessageCreate, nsfwInactivity.handleMessageCreate);
 client.on(Events.MessageReactionAdd, nsfwInactivity.handleReactionAdd);
 client.on(Events.VoiceStateUpdate, nsfwInactivity.handleVoiceStateUpdate);
