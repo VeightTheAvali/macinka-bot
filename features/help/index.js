@@ -21,7 +21,7 @@ export function createHelpFeature(client) {
       .addFields(
         { name: '/help', value: 'Show this command list.' },
         { name: '/mystats', value: 'Show your personal Wordle stats.' },
-        { name: 'Developers', value: '/devstats: saved Wordle stats and the cache file. /usage: which commands people use and which nobody touches.' },
+        { name: 'Developers', value: '/devstats: saved Wordle stats and the cache file. /usage: which commands people use and which nobody touches. /status: uptime, memory, running commit and how many bot instances are online.' },
         { name: '/goon use', value: 'Add one to your goon count.' },
         { name: '/goon reset|decrease|increase|set', value: 'Manage another member\'s count. Requires Manage Messages.' },
         { name: '/leaderboard', value: 'Show the top ten goon counts.' },

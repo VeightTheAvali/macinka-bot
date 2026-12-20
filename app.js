@@ -15,6 +15,7 @@ import { createTwitterFeature } from './features/twitter/index.js';
 import { createWeatherFeature } from './features/weather/index.js';
 import { createWordleFeature } from './features/wordle/index.js';
 import { createBotStatusFeature } from './features/bot-status/index.js';
+import { createDevStatusFeature } from './features/dev-status/index.js';
 import { createQuoteBoardFeature } from './features/quote-board/index.js';
 import { createStatsFeature } from './features/stats/index.js';
 import { createCountingFeature } from './features/counting/index.js';
@@ -95,6 +96,9 @@ const reminders = await createRemindersFeature(client);
 const moderation = await createModerationFeature(client);
 const githubUpdates = await createGithubUpdatesFeature(client);
 const botStatus = createBotStatusFeature(client);
+const devStatus = createDevStatusFeature(client, {
+  notify: content => adminAlerts.send(content),
+});
 const stats = await createStatsFeature(client);
 const quoteBoard = await createQuoteBoardFeature(client);
 const counting = await createCountingFeature(client);
@@ -120,6 +124,7 @@ const interactionHandlers = [
     });
   },
   help.handleInteraction,
+  devStatus.handleInteraction,
   furdle.handleInteraction,
   convert.handleInteraction,
   cookie.handleInteraction,
@@ -185,6 +190,10 @@ client.once(Events.ClientReady, readyClient => {
     void commandUsage.initialize().catch(error => {
       console.error('Failed to initialize usage command:', error);
     });
+    void devStatus.initialize().catch(error => {
+      console.error('Failed to initialize status command:', error);
+    });
+    devStatus.start();
     void furdle.initialize().catch(error => {
       console.error('Failed to initialize furdle command:', error);
     });
@@ -362,6 +371,11 @@ async function stopBot() {
       await nsfwInactivity.flush();
     } catch (error) {
       console.error('Failed to save NSFW activity before shutdown:', error);
+    }
+    try {
+      await devStatus.stop();
+    } catch (error) {
+      console.error('Failed to remove this instance from the online list:', error);
     }
     try {
       await botStatus.stop();
