@@ -40,6 +40,7 @@ import { createBlackjackFeature } from './features/blackjack/index.js';
 import { createCrashFeature } from './features/crash/index.js';
 import { createMinesFeature } from './features/mines/index.js';
 import { createHigherLowerFeature } from './features/higherlower/index.js';
+import { createRaceFeature } from './features/race/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
@@ -128,6 +129,7 @@ const blackjack = createBlackjackFeature(client, { furPoints });
 const crash = createCrashFeature(client, { furPoints });
 const mines = createMinesFeature(client, { furPoints });
 const higherLower = createHigherLowerFeature(client, { furPoints });
+const race = createRaceFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
@@ -173,6 +175,7 @@ const interactionHandlers = [
   crash.handleInteraction,
   mines.handleInteraction,
   higherLower.handleInteraction,
+  race.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -308,6 +311,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void higherLower.initialize().catch(error => {
       console.error('Failed to initialize higher or lower command:', error);
+    });
+    void race.initialize().catch(error => {
+      console.error('Failed to initialize race command:', error);
     });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);
