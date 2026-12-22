@@ -12,9 +12,10 @@
 
 ## Betting
 
-`/slots` and `/roulette` bet Fur Points against the bot, from 1 up to `FUR_POINTS_MAX_BET` (1000 by default), and never more than the member has.
+`/slots`, `/roulette` and `/blackjack` bet Fur Points against the bot, from 1 up to `FUR_POINTS_MAX_BET` (1000 by default), and never more than the member has.
 
 A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settle(userId, stake, payout)` when it ends. Held stakes live only in memory, so if the bot restarts during a game the member keeps their points.
 
 - **Slots:** three of a kind pays ×100 🐾, ×25 🦊, ×10 🦴, ×8 🍋 or ×5 🍒. A pair pays ×5 🐾, ×2 🦊 or ×1 🍒 (bet back). About 96% of bets are paid back over time. Symbols, odds and payouts are in `features/slots/machine.js`.
 - **Roulette:** a European wheel with one zero. Colors, even or odd and halves pay ×2, dozens ×3, a single number ×36. About 97% is paid back over time.
+- **Blackjack:** the dealer stands on 17, blackjack pays 3:2 rounded down, and doubling is allowed on the first two cards. There is no splitting. Each member has one hand at a time, and a hand left alone for two minutes stands by itself.

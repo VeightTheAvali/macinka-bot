@@ -35,6 +35,7 @@ import { createVoiceChannelsFeature } from './features/voice-channels/index.js';
 import { createFurPointsFeature } from './features/fur-points/index.js';
 import { createSlotsFeature } from './features/slots/index.js';
 import { createRouletteFeature } from './features/roulette/index.js';
+import { createBlackjackFeature } from './features/blackjack/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
@@ -118,6 +119,7 @@ const trivia = await createTriviaFeature(client, { furPoints });
 const duel = createDuelFeature(client, { goon });
 const slots = createSlotsFeature(client, { furPoints });
 const roulette = createRouletteFeature(client, { furPoints });
+const blackjack = createBlackjackFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
@@ -158,6 +160,7 @@ const interactionHandlers = [
   furPoints.handleInteraction,
   slots.handleInteraction,
   roulette.handleInteraction,
+  blackjack.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -278,6 +281,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void roulette.initialize().catch(error => {
       console.error('Failed to initialize roulette command:', error);
+    });
+    void blackjack.initialize().catch(error => {
+      console.error('Failed to initialize blackjack command:', error);
     });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);
