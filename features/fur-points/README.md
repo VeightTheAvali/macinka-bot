@@ -26,6 +26,12 @@ A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settl
 - **Higher or lower:** each right guess multiplies the payout by 97% of its fair odds, shown on the button, so safe guesses pay little. Aces are high and the same card loses. It ends by itself at ×500, and a game left alone for two minutes walks away with what it has.
 - **Race:** one race per channel, with 30 seconds to bet. 🦊 wins 30% of races and pays ×3.2, 🐺 25% ×3.8, 🐰 20% ×4.8, 🦝 15% ×6.4 and 🐲 10% ×9.5, so about 95 to 96% is paid back. Everyone bets against the bot, one bet each per race.
 
+## Betting against each other
+
+The points move between members, so the bot takes and adds nothing.
+
+- **Pot:** one pot per channel, open for a minute. Members can add points as often as they like, and each point is one ticket. With only one member in it, the points go back.
+
 `/casino` shows the biggest win, the biggest loss and the longest losing streak (the unluckiest player) of this week or last week. Weeks start on Monday.
 
 ### Changing the win chance

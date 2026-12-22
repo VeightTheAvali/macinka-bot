@@ -41,6 +41,7 @@ import { createCrashFeature } from './features/crash/index.js';
 import { createMinesFeature } from './features/mines/index.js';
 import { createHigherLowerFeature } from './features/higherlower/index.js';
 import { createRaceFeature } from './features/race/index.js';
+import { createPotFeature } from './features/pot/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
@@ -130,6 +131,7 @@ const crash = createCrashFeature(client, { furPoints });
 const mines = createMinesFeature(client, { furPoints });
 const higherLower = createHigherLowerFeature(client, { furPoints });
 const race = createRaceFeature(client, { furPoints });
+const pot = createPotFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
@@ -176,6 +178,7 @@ const interactionHandlers = [
   mines.handleInteraction,
   higherLower.handleInteraction,
   race.handleInteraction,
+  pot.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -314,6 +317,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void race.initialize().catch(error => {
       console.error('Failed to initialize race command:', error);
+    });
+    void pot.initialize().catch(error => {
+      console.error('Failed to initialize pot command:', error);
     });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);

@@ -40,7 +40,7 @@ test('registers and replies to the help command', async () => {
   assert.equal(replyPayload.embeds[0].data.title, 'Bot commands');
   assert.deepEqual(
     replyPayload.embeds[0].data.fields.map(field => field.name),
-    ['/help', '/mystats', 'Developers', '/goon use|reset|decrease|increase|set', '/leaderboard', '/furdle start|guess|giveup', '/furdle add|snapshot', '/convert file|gif', '/cookie', '/currency', '/remind me|channel|list|cancel', '/stats server|user', '🔥 Quote board', '/counting', '/welcome preview', '/hangman start|guess|stop', '/trivia today|leaderboard', '/furpoints balance|leaderboard|add|chance', '🎰 /slots, /roulette, /blackjack, /crash, /mines, /higherlower, /race', '/casino', '/duel', '/event create|list|edit|kick|cancel', '/voice name|limit|transfer|claim', '/e621', 'Moderators'],
+    ['/help', '/mystats', 'Developers', '/goon use|reset|decrease|increase|set', '/leaderboard', '/furdle start|guess|giveup', '/furdle add|snapshot', '/convert file|gif', '/cookie, /currency', '/remind me|channel|list|cancel', '/stats server|user', '🔥 Quote board', '/counting', '/welcome preview', '/hangman start|guess|stop', '/trivia today|leaderboard', '/furpoints balance|leaderboard|add|chance', '🎰 /slots, /roulette, /blackjack, /crash, /mines, /higherlower, /race', '🐾 /pot', '/casino', '/duel', '/event create|list|edit|kick|cancel', '/voice name|limit|transfer|claim', '/e621', 'Moderators'],
   );
 });
 
