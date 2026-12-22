@@ -11,9 +11,9 @@
 - `/furpoints balance` and `/furpoints leaderboard` show the points. Other features can give points with `furPoints.award(source, puzzleId, userId)` after adding the source to `FUR_POINT_REWARDS` in `lib/config.js`.
 - `/furpoints add` lets the server owner and anyone in `FUR_POINTS_MANAGER_IDS` (role or user IDs in `lib/config.js`) give a member 1 to 10,000 points. The message is public, so everyone sees who gave what.
 
-## Betting
+## Betting against the bot
 
-`/slots`, `/roulette` and `/blackjack` bet Fur Points against the bot, from 1 up to `FUR_POINTS_MAX_BET` (1000 by default), and never more than the member has.
+These games bet Fur Points against the bot, from 1 up to `FUR_POINTS_MAX_BET` (1000 by default), and never more than the member has.
 
 A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settle(userId, stake, payout)` when it ends. Pass the game's name as the fourth argument of `settle` so the bet counts for the jackpot and `/casino`. Held stakes live only in memory, so if the bot restarts during a game the member keeps their points.
 
@@ -21,13 +21,15 @@ A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settl
 - **Slots jackpot:** 5% (`FUR_POINTS_JACKPOT_PERCENT`) of every bet lost against the bot goes into one shared jackpot, which starts at 100 points. 🐾🐾🐾 wins it on top of the normal ×100: all of it from a bet of 100, or a share for a smaller bet (a bet of 10 wins 10% of it). It is kept in `.casino.json`.
 - **Roulette:** a European wheel with one zero. Colors, even or odd and halves pay ×2, dozens ×3, a single number ×36. About 97% is paid back over time.
 - **Blackjack:** the dealer stands on 17, blackjack pays 3:2 rounded down, and doubling is allowed on the first two cards. There is no splitting. Each member has one hand at a time, and a hand left alone for two minutes stands by itself.
+- **Crash:** the multiplier climbs from ×1 to at most ×100 and crashes at a random point. The chance to reach a multiplier is 97% divided by it (×2 is reached 48.5% of the time), so about 97% is paid back wherever the player stops.
 
 `/casino` shows the biggest win, the biggest loss and the longest losing streak (the unluckiest player) of this week or last week. Weeks start on Monday.
 
 ### Changing the win chance
 
-`/furpoints chance set percent:<0-100> [member]` sets how often a round is won in all three games, for one member or for everyone. A member's own chance beats the one for everyone. `reset` goes back to normal and `show` lists the changes. The server owner, members with the Administrator permission and anyone in `WIN_CHANCE_MANAGER_IDS` (`lib/config.js`) can use it.
+`/furpoints chance set percent:<0-100> [member]` sets how often a round is won in `/slots`, `/roulette` and `/blackjack`, for one member or for everyone. A member's own chance beats the one for everyone. `reset` goes back to normal and `show` lists the changes. The server owner, members with the Administrator permission and anyone in `WIN_CHANCE_MANAGER_IDS` (`lib/config.js`) can use it.
 
+- The other games always use their normal odds, because the player picks when to stop or shares the round with others.
 - A win is a round that pays more than the bet. Rounds that aren't won lose the bet or give it back.
 - Payouts stay the same, so the chance applies to a ×36 roulette number just as it does to red. High chances create a lot of points.
 - In blackjack the result is decided at the deal. A member meant to win can't go over 21 (unless every card left would do it), and the dealer's hidden cards make the result come true.

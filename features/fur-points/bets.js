@@ -47,3 +47,8 @@ export function resultColor(stake, payout) {
   if (payout > stake) return COLORS.win;
   return payout === stake ? COLORS.push : COLORS.lose;
 }
+
+// Multipliers are whole hundredths (150 = ×1.50), so payouts never suffer from rounding errors.
+export const times = hundredths => `×${(hundredths / 100).toFixed(2)}`;
+
+export const payoutFor = (bet, hundredths) => Math.floor(bet * hundredths / 100);
