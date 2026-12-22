@@ -9,3 +9,11 @@
 - Each member is rewarded once per puzzle: per Furdle day, per Wordle day, per Trivia question day. Set a reward to `0` to turn it off.
 - Wordle results are rewarded when the results post appears or is edited while the bot is running. Old posts read during the startup history scan are not rewarded.
 - `/furpoints balance` and `/furpoints leaderboard` show the points. Other features can give points with `furPoints.award(source, puzzleId, userId)` after adding the source to `FUR_POINT_REWARDS` in `lib/config.js`.
+
+## Betting
+
+`/slots` bets Fur Points against the bot, from 1 up to `FUR_POINTS_MAX_BET` (1000 by default), and never more than the member has.
+
+A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settle(userId, stake, payout)` when it ends. Held stakes live only in memory, so if the bot restarts during a game the member keeps their points.
+
+- **Slots:** three of a kind pays ×100 🐾, ×25 🦊, ×10 🦴, ×8 🍋 or ×5 🍒. A pair pays ×5 🐾, ×2 🦊 or ×1 🍒 (bet back). About 96% of bets are paid back over time. Symbols, odds and payouts are in `features/slots/machine.js`.

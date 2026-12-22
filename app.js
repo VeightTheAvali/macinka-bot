@@ -33,6 +33,7 @@ import { createEventFeature } from './features/event/index.js';
 import { createNsfwInactivityFeature } from './features/nsfw-inactivity/index.js';
 import { createVoiceChannelsFeature } from './features/voice-channels/index.js';
 import { createFurPointsFeature } from './features/fur-points/index.js';
+import { createSlotsFeature } from './features/slots/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
@@ -114,6 +115,7 @@ const memberLeaves = createMemberLeavesFeature(client);
 const hangman = createHangmanFeature(client);
 const trivia = await createTriviaFeature(client, { furPoints });
 const duel = createDuelFeature(client, { goon });
+const slots = createSlotsFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
@@ -152,6 +154,7 @@ const interactionHandlers = [
   restrictedAccess.handleInteraction,
   sticky.handleInteraction,
   furPoints.handleInteraction,
+  slots.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -267,6 +270,9 @@ client.once(Events.ClientReady, readyClient => {
     void furPoints.initialize().catch(error => {
       console.error('Failed to initialize Fur Points command:', error);
     });
+    void slots.initialize().catch(error => {
+      console.error('Failed to initialize slots command:', error);
+    });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);
     });
@@ -380,6 +386,11 @@ async function stopBot() {
       await stats.flush();
     } catch (error) {
       console.error('Failed to save server stats before shutdown:', error);
+    }
+    try {
+      await furPoints.flush();
+    } catch (error) {
+      console.error('Failed to save Fur Points before shutdown:', error);
     }
     try {
       await commandUsage.flush();

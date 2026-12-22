@@ -57,6 +57,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/trivia new` | Closes today's question and posts another. | Manage Messages |
 | `/furpoints balance` | Shows your or another member's Fur Points. | Everyone |
 | `/furpoints leaderboard` | Shows the top Fur Point earners. | Everyone |
+| `/slots` | Bets Fur Points on a slot machine spin. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
 | `/birthday remove` | Removes your saved birthday. | Everyone |
@@ -142,6 +143,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # FUR_POINTS_FURDLE=10
    # FUR_POINTS_WORDLE=5
    # FUR_POINTS_TRIVIA=5
+   # FUR_POINTS_MAX_BET=1000
    # E621_BLACKLIST=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
@@ -201,6 +203,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `FUR_POINTS_FURDLE` | `10` | Fur Points for solving the daily Furdle. |
 | `FUR_POINTS_WORDLE` | `5` | Fur Points for a solved Wordle result. |
 | `FUR_POINTS_TRIVIA` | `5` | Fur Points for a correct daily Trivia answer. |
+| `FUR_POINTS_MAX_BET` | `1000` | Most Fur Points one casino bet can put on the table. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. `/update` also uses it to pull when git on the host has no saved GitHub login. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |

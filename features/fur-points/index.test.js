@@ -66,3 +66,24 @@ test('/furpoints balance and leaderboard reply', async () => {
   assert.match(replies[0].content, /You have \*\*10\*\* Fur Points/);
   assert.match(replies[1].embeds[0].data.description, /<@a> — \*\*10\*\*/);
 });
+
+test('held stakes cannot be bet twice and settling pays, loses or returns them', async () => {
+  const { feature, make } = await setup();
+  await feature.award('furdle', 'd', 'a');
+  assert.equal(feature.hold('a', 11), false, 'more than the balance');
+  assert.equal(feature.hold('a', 0), false);
+  assert.equal(feature.hold('a', 6), true);
+  assert.equal(feature.balance('a'), 10);
+  assert.equal(feature.available('a'), 4);
+  assert.equal(feature.hold('a', 5), false, 'already on the table');
+  assert.equal((await make()).available('a'), 10, 'a restart returns the stake');
+
+  assert.equal(feature.settle('a', 6, 12), 16);
+  assert.equal(feature.available('a'), 16);
+  assert.equal(feature.hold('a', 16), true);
+  assert.equal(feature.settle('a', 16, 16), 16, 'push');
+  assert.equal(feature.hold('a', 16), true);
+  assert.equal(feature.settle('a', 16, 0), 0);
+  await feature.flush();
+  assert.equal((await make()).balance('a'), 0);
+});

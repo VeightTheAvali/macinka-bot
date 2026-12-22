@@ -27,6 +27,8 @@ export async function createFurPointsFeature(client, {
     awarded: saved.awarded && typeof saved.awarded === 'object' ? saved.awarded : {},
   };
   let queue = Promise.resolve();
+  // Points riding on games still in progress. Kept in memory only, so a restart gives them back.
+  const held = new Map();
 
   async function save() {
     const cutoff = now() - KEEP_AWARDS_MS;
@@ -60,6 +62,36 @@ export async function createFurPointsFeature(client, {
     });
     queue = run.catch(error => console.error('Failed to save Fur Points:', error));
     return run;
+  }
+
+  // What a member can still bet: their balance minus stakes in unfinished games.
+  function available(userId) {
+    return balance(userId) - (held.get(userId) ?? 0);
+  }
+
+  // Reserves a stake. Returns false, reserving nothing, when the member can't cover it.
+  function hold(userId, amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > available(userId)) return false;
+    held.set(userId, (held.get(userId) ?? 0) + amount);
+    return true;
+  }
+
+  // Ends a game: releases the held stake and pays out `payout`, which includes the stake
+  // (0 = lost, equal to the stake = push). Takes effect at once and is saved in the background.
+  function settle(userId, stake, payout) {
+    const left = (held.get(userId) ?? 0) - stake;
+    if (left > 0) held.set(userId, left);
+    else held.delete(userId);
+    if (payout !== stake) {
+      state.balances[userId] = balance(userId) + payout - stake;
+      queue = queue.then(save).catch(error => console.error('Failed to save Fur Points:', error));
+    }
+    return balance(userId);
+  }
+
+  // Resolves once every change so far has been saved.
+  function flush() {
+    return queue;
   }
 
   function leaderboard(limit = 10) {
@@ -96,5 +128,5 @@ export async function createFurPointsFeature(client, {
     void handle(interaction).catch(error => console.error('Failed to handle /furpoints:', error));
   }
 
-  return { initialize: registerCommands, handleInteraction, award, balance, leaderboard };
+  return { initialize: registerCommands, handleInteraction, award, balance, available, hold, settle, flush, leaderboard };
 }
