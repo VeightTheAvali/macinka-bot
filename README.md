@@ -69,6 +69,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/higherlower` | Bets Fur Points on whether the next card is higher or lower; go on for more or walk away. | Everyone |
 | `/race` | Starts a race between five animals in the channel. Everyone has 30 seconds to bet, by command or button, then the race plays out in chat. | Everyone |
 | `/pot` | Throws Fur Points into a shared pot, open for a minute. One member wins it all, with better odds for more points. | Everyone |
+| `/coinflip` | Challenges a member, or anyone, to a coinflip for Fur Points. The winner takes both bets. | Everyone |
 | `/casino` | Shows the week's biggest win, biggest loss and unluckiest player, plus the slots jackpot. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |

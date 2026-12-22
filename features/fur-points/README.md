@@ -31,6 +31,7 @@ A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settl
 The points move between members, so the bot takes and adds nothing.
 
 - **Pot:** one pot per channel, open for a minute. Members can add points as often as they like, and each point is one ticket. With only one member in it, the points go back.
+- **Coinflip:** the challenger's bet is held until someone accepts, declines or two minutes pass. `/duel` has a coin flip too, but that one is for Goon points.
 
 `/casino` shows the biggest win, the biggest loss and the longest losing streak (the unluckiest player) of this week or last week. Weeks start on Monday.
 
