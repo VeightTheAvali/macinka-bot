@@ -34,7 +34,7 @@ export function countVotes(meme) {
 }
 
 // Memes live in one folder on the bot's computer: the media files, plus library.json with
-// their names, authors and votes. Copying the folder backs up or moves everything.
+// their names, links, authors and votes. A meme has either a file or a link. Copying the folder backs up or moves everything.
 export async function openLibrary(directory, { maxBytes = Infinity, now = Date.now } = {}) {
   const indexPath = join(directory, INDEX_NAME);
   await mkdir(directory, { recursive: true });
@@ -75,21 +75,24 @@ export async function openLibrary(directory, { maxBytes = Infinity, now = Date.n
     const existing = find(name);
     if (existing) return `There is already a meme called **${existing.name.replaceAll('_', '\\_')}**. Pick another name.`;
     const used = [...memes.values()].reduce((sum, meme) => sum + (meme.size || 0), 0);
-    if (used + size > maxBytes) return 'The meme library is full. A moderator has to remove some memes first.';
+    if (size && used + size > maxBytes) return 'The meme library is full. A moderator has to remove some memes first.';
     return null;
   }
 
-  async function add({ name, extension, data, userId }) {
+  async function deleteFile(meme) {
+    if (meme.file) await rm(filePath(meme), { force: true });
+  }
+
+  async function add({ name, extension, data, link, userId }) {
     const id = randomBytes(6).toString('hex');
-    const meme = {
-      id, name, file: `${id}.${extension}`, size: data.length, addedBy: userId, addedAt: now(), votes: {},
-    };
-    await writeFile(filePath(meme), data);
+    const media = link ? { link, size: 0 } : { file: `${id}.${extension}`, size: data.length };
+    const meme = { id, name, ...media, addedBy: userId, addedAt: now(), votes: {} };
+    if (meme.file) await writeFile(filePath(meme), data);
     // Checked after the file is written, with nothing awaited before the meme is listed, so two
     // people adding the same name at once can't both succeed.
-    const problem = addProblem(name, data.length);
+    const problem = addProblem(name, meme.size);
     if (problem) {
-      await rm(filePath(meme), { force: true });
+      await deleteFile(meme);
       throw new MemeError(problem);
     }
     memes.set(id, meme);
@@ -97,7 +100,7 @@ export async function openLibrary(directory, { maxBytes = Infinity, now = Date.n
       await save();
     } catch (error) {
       memes.delete(id);
-      await rm(filePath(meme), { force: true });
+      await deleteFile(meme);
       throw error;
     }
     return meme;
@@ -123,7 +126,7 @@ export async function openLibrary(directory, { maxBytes = Infinity, now = Date.n
       memes.set(id, meme);
       throw error;
     }
-    await rm(filePath(meme), { force: true });
+    await deleteFile(meme);
     return true;
   }
 

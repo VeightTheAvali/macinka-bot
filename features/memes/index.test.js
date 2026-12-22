@@ -6,6 +6,7 @@ import test from 'node:test';
 import { MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { createMemesFeature, memeCommand } from './index.js';
 import { cleanName, mediaExtension, nameKey } from './library.js';
+import { cleanLink, discordFileName, embedLink, parseFixers } from './links.js';
 
 async function setup(t, options = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'memes-'));
@@ -19,13 +20,13 @@ async function setup(t, options = {}) {
   return { directory, open, feature: await open() };
 }
 
-function base(user, moderator) {
+function base(user, moderator = false, canLink = true) {
   const calls = [];
   const record = kind => async payload => { calls.push({ kind, payload }); };
   const interaction = {
     calls,
     user: { id: user },
-    memberPermissions: { has: bit => moderator && bit === PermissionFlagsBits.ManageMessages },
+    memberPermissions: { has: bit => bit === PermissionFlagsBits.ManageMessages ? moderator : canLink },
     isAutocomplete: () => false,
     isButton: () => false,
     isChatInputCommand: () => false,
@@ -39,17 +40,17 @@ function base(user, moderator) {
   return interaction;
 }
 
-async function run(feature, subcommand, { user = 'a', moderator = false, name, file, limit, autocomplete } = {}) {
-  const interaction = base(user, moderator);
+async function run(feature, subcommand, { user = 'a', moderator = false, name, file, link, canLink, limit, autocomplete } = {}) {
+  const interaction = base(user, moderator, canLink);
   interaction.commandName = 'meme';
   interaction.isChatInputCommand = () => !autocomplete;
   interaction.isAutocomplete = () => Boolean(autocomplete);
   interaction.attachmentSizeLimit = limit;
   interaction.options = {
     getSubcommand: () => subcommand,
-    getString: () => name,
+    getString: option => (option === 'link' ? link ?? null : name),
     getFocused: () => name,
-    getAttachment: () => file,
+    getAttachment: () => file ?? null,
   };
   await feature.handleInteraction(interaction);
   return interaction.calls;
@@ -214,4 +215,60 @@ test('says so when a file is gone, and a damaged library only turns off /meme', 
   const broken = await open();
   assert.match((await run(broken, 'random'))[0].payload.content, /could not be opened/);
   assert.equal(readFileSync(join(directory, 'library.json'), 'utf8'), '{ broken');
+});
+
+test('reads links and sends sites Discord cannot preview through their fixer', () => {
+  assert.equal(cleanLink(' <https://youtu.be/abc> '), 'https://youtu.be/abc');
+  for (const bad of ['hello', 'javascript:alert(1)', 'https://user:pass@x.com/', 'http://localhost/', `https://x.com/${'a'.repeat(1000)}`]) {
+    assert.equal(cleanLink(bad), null);
+  }
+  const fixers = parseFixers('instagram.com=kk.example, tiktok.com=tn.example,x.com=fx.example');
+  assert.equal(embedLink('https://www.instagram.com/reel/abc/?igsh=1', fixers), 'https://kk.example/reel/abc/?igsh=1');
+  assert.equal(embedLink('https://vm.tiktok.com/abc', fixers), 'https://vm.tn.example/abc');
+  assert.equal(embedLink('https://m.tiktok.com/v/1', fixers), 'https://tn.example/v/1');
+  assert.equal(embedLink('https://netflix.com/1', fixers), 'https://netflix.com/1');
+  assert.equal(embedLink('https://youtu.be/abc', fixers), 'https://youtu.be/abc');
+  assert.throws(() => parseFixers('instagram.com'), /MEME_LINK_FIXERS/);
+  assert.equal(discordFileName('https://cdn.discordapp.com/attachments/1/2/cat.mp4?ex=1'), 'cat.mp4');
+  assert.equal(discordFileName('https://cdn.discordapp.com.evil.example/cat.mp4'), null);
+});
+
+test('saves a link, shows it as a normal message and votes without touching the preview', async t => {
+  const { directory, open, feature } = await setup(t);
+  const [{ kind, payload }] = await run(feature, 'add', { name: 'reel', link: 'https://www.instagram.com/reel/abc/' });
+  assert.equal(kind, 'reply');
+  assert.equal(payload.flags, undefined);
+  assert.match(payload.content, /^### 🖼️ reel\n-# by <@a> · <t:\d+:d>\nhttps:\/\/kkinstagram\.com\/reel\/abc\/$/);
+  assert.match(readFileSync(join(directory, 'library.json'), 'utf8'), /www\.instagram\.com/);
+
+  const up = payload.components[0].toJSON().components[0].custom_id;
+  const voted = (await press(feature, up, 'b')).at(-1).payload;
+  assert.deepEqual(Object.keys(voted), ['components']);
+  assert.deepEqual(voted.components[0].toJSON().components.map(button => button.label), ['1', '0', 'rating +1']);
+
+  const restarted = await open();
+  assert.match((await run(restarted, 'show', { name: 'reel' }))[0].payload.content, /kkinstagram/);
+  assert.match((await run(restarted, 'random'))[0].payload.content, /kkinstagram/);
+  assert.match((await run(restarted, 'remove', { name: 'reel' }))[0].payload.content, /^Removed/);
+  assert.deepEqual(readdirSync(directory), ['library.json']);
+});
+
+test('saves the file behind a Discord link, because those links expire', async t => {
+  const { directory, feature } = await setup(t);
+  const link = 'https://cdn.discordapp.com/attachments/1/2/cat.mp4?ex=1';
+  const { files } = card(await run(feature, 'add', { name: 'cat', link }));
+  assert.equal(readFileSync(join(directory, files[0].name), 'utf8'), link);
+  assert.match((await run(feature, 'add', { name: 'big', link, limit: 10 })).at(-1).payload, /smaller/);
+});
+
+test('needs exactly one of file and link, a real link, and permission to post previews', async t => {
+  const { feature } = await setup(t);
+  const link = 'https://youtu.be/abc';
+  const answer = async options => (await run(feature, 'add', { name: 'x', ...options }))[0].payload.content;
+  assert.match(await answer({}), /either/);
+  assert.match(await answer({ link, file: upload('a.png') }), /either/);
+  assert.match(await answer({ link: 'nope' }), /not a web link/);
+  assert.match(await answer({ link, canLink: false }), /Embed Links/);
+  assert.match(await answer({ link }), /youtu\.be\/abc$/);
+  assert.match(await answer({ link }), /already/);
 });

@@ -80,7 +80,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/casino` | Shows the week's biggest win, biggest loss and unluckiest player, plus the slots jackpot. | Everyone |
 | `/meme random` | Shows a random meme from the library. | Everyone |
 | `/meme show` | Shows a meme by name, with suggestions while typing. | Everyone |
-| `/meme add` | Saves a picture, GIF or video under a name. | Everyone |
+| `/meme add` | Saves a picture, GIF, video or link (e.g. a YouTube video or an Instagram reel) under a name. | Everyone |
 | `/meme top` | Shows the ten best rated memes. | Everyone |
 | `/meme remove` | Removes a meme from the library. | Whoever added it, or Manage Messages |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
@@ -176,6 +176,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # FUR_SHOP_TITLE=200
    # FUR_POINTS_JACKPOT_PERCENT=5
    # MEME_LIBRARY_MAX_MB=2048
+   # MEME_LINK_FIXERS=
    # E621_BLACKLIST=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
@@ -242,6 +243,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `FUR_SHOP_TITLE` | `200` | Price of a leaderboard title. |
 | `FUR_POINTS_JACKPOT_PERCENT` | `5` | Percent of every bet lost against the bot that goes into the slots jackpot. |
 | `MEME_LIBRARY_MAX_MB` | `2048` | Most disk space the `/meme` library can take; adding stops when it is full. |
+| `MEME_LINK_FIXERS` | See `lib/config.js` | Sites whose meme links are shown through another service so Discord can preview them, e.g. `instagram.com=kkinstagram.com,tiktok.com=tnktok.com`. Replaces the whole default list. The original links are what is saved, so a change also applies to old memes. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. `/update` also uses it to pull when git on the host has no saved GitHub login. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
@@ -346,7 +348,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.wordle-stats-cache.json` | Cached Wordle results and scan position. |
 | `.wordle-stats-state.json` | Wordle statistics board channel and message IDs. |
 
-Memes are the exception: `/meme` keeps the files, and `library.json` with their names, authors and votes, in the `memes/` folder on the bot's computer. Git ignores the folder, so `/update` leaves it alone. Copy it when moving the bot to another computer, or to back the memes up.
+Memes are the exception: `/meme` keeps the files, and `library.json` with their names, links, authors and votes, in the `memes/` folder on the bot's computer. Git ignores the folder, so `/update` leaves it alone. Copy it when moving the bot to another computer, or to back the memes up.
 
 Static content and local settings remain in feature folders: for example, `features/weather/cities.json`, `features/twitter/accounts.json`, `features/trivia/questions.json`, and the cookie, counting, and Hangman data files. These are bundled with the code and are not mutable runtime state.
 
