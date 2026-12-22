@@ -107,9 +107,9 @@ export async function createCasinoFeature(client, {
       .setColor(0xC27C0E)
       .setTitle(`🎰 Casino, ${weeksAgo ? 'last' : 'this'} week`)
       .addFields(
-        { name: '🤑 Biggest win', value: win ? `<@${win.userId}> won ${points(win.win.points)} in ${GAME_NAMES[win.win.game]}` : 'Nobody has won yet.' },
-        { name: '💸 Biggest loss', value: loss ? `<@${loss.userId}> lost ${points(loss.loss.points)} in ${GAME_NAMES[loss.loss.game]}` : 'Nobody has lost yet.' },
-        { name: '🐈‍⬛ Unluckiest player', value: unlucky ? `<@${unlucky.userId}> lost **${unlucky.worstStreak}** bets in a row` : `Nobody has lost ${MIN_UNLUCKY_STREAK} bets in a row.` },
+        { name: '🤑 Biggest win', value: win ? `${furPoints.label(win.userId)} won ${points(win.win.points)} in ${GAME_NAMES[win.win.game]}` : 'Nobody has won yet.' },
+        { name: '💸 Biggest loss', value: loss ? `${furPoints.label(loss.userId)} lost ${points(loss.loss.points)} in ${GAME_NAMES[loss.loss.game]}` : 'Nobody has lost yet.' },
+        { name: '🐈‍⬛ Unluckiest player', value: unlucky ? `${furPoints.label(unlucky.userId)} lost **${unlucky.worstStreak}** bets in a row` : `Nobody has lost ${MIN_UNLUCKY_STREAK} bets in a row.` },
         { name: '💰 Slots jackpot right now', value: points(jackpot()) },
       )
       .setFooter({ text: 'A new week starts on Monday.' });

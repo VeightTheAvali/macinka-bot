@@ -72,6 +72,11 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/coinflip` | Challenges a member, or anyone, to a coinflip for Fur Points. The winner takes both bets. | Everyone |
 | `/rob` | Tries to steal some of a member's Fur Points. Getting caught costs a fine, paid to them. | Everyone |
 | `/daily` | Claims free Fur Points once a day, with a bonus for days in a row. | Everyone |
+| `/shop list` | Shows what Fur Points can buy. | Everyone |
+| `/shop color` | Buys your own name color role; buying again changes the color. | Everyone |
+| `/shop nickname` | Pays to change a friend's nickname. | Everyone |
+| `/shop title` | Buys a title shown on the Fur Points and casino leaderboards. | Everyone |
+| `/shop remove` | Removes your color or title. | Everyone; for other members, owner and `FUR_POINTS_MANAGER_IDS` |
 | `/casino` | Shows the week's biggest win, biggest loss and unluckiest player, plus the slots jackpot. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
@@ -160,6 +165,9 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # FUR_POINTS_TRIVIA=5
    # FUR_POINTS_DAILY=10
    # FUR_POINTS_MAX_BET=1000
+   # FUR_SHOP_COLOR=500
+   # FUR_SHOP_NICKNAME=300
+   # FUR_SHOP_TITLE=200
    # FUR_POINTS_JACKPOT_PERCENT=5
    # E621_BLACKLIST=
    # GITHUB_TOKEN=
@@ -222,6 +230,9 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `FUR_POINTS_TRIVIA` | `5` | Fur Points for a correct daily Trivia answer. |
 | `FUR_POINTS_DAILY` | `10` | Fur Points for `/daily` on the first day of a streak; `0` turns it off. |
 | `FUR_POINTS_MAX_BET` | `1000` | Most Fur Points one bet can be (doubling in blackjack can go over it). |
+| `FUR_SHOP_COLOR` | `500` | Price of a name color in `/shop`. |
+| `FUR_SHOP_NICKNAME` | `300` | Price of changing a friend's nickname. |
+| `FUR_SHOP_TITLE` | `200` | Price of a leaderboard title. |
 | `FUR_POINTS_JACKPOT_PERCENT` | `5` | Percent of every bet lost against the bot that goes into the slots jackpot. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. `/update` also uses it to pull when git on the host has no saved GitHub login. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
@@ -279,6 +290,7 @@ Invite the bot with the `bot` and `applications.commands` scopes. Grant the perm
 - Manage Messages
 - Manage Channels
 - Manage Roles
+- Manage Nicknames (for nicknames bought in `/shop`)
 - Ban Members
 - Kick Members
 - Moderate Members
@@ -306,7 +318,8 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.casino.json` | The slots jackpot, and each member's biggest win, biggest loss and losing streak for this week and last week. |
 | `.rob.json` | Until when members can't rob again or are safe from robbers. |
 | `.daily-bonus.json` | Each member's last `/daily` claim and streak. |
-| `.fur-points.json` | Fur Point balances, changed win chances and which puzzles each member was already rewarded for (kept 60 days). |
+| `.fur-shop.json` | Name color roles bought in `/shop`. |
+| `.fur-points.json` | Fur Point balances, bought titles, changed win chances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |
 | `.furdle-name-history.json` | The latest 20 Furdle name-list snapshots and add/restore audit details. |

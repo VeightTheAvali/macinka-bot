@@ -45,6 +45,7 @@ import { createPotFeature } from './features/pot/index.js';
 import { createCoinflipFeature } from './features/coinflip/index.js';
 import { createRobFeature } from './features/rob/index.js';
 import { createDailyFeature } from './features/daily/index.js';
+import { createShopFeature } from './features/shop/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
@@ -138,6 +139,7 @@ const pot = createPotFeature(client, { furPoints });
 const coinflip = createCoinflipFeature(client, { furPoints });
 const rob = await createRobFeature(client, { furPoints });
 const daily = await createDailyFeature(client, { furPoints });
+const shop = await createShopFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
@@ -188,6 +190,7 @@ const interactionHandlers = [
   coinflip.handleInteraction,
   rob.handleInteraction,
   daily.handleInteraction,
+  shop.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -339,6 +342,9 @@ client.once(Events.ClientReady, readyClient => {
     void daily.initialize().catch(error => {
       console.error('Failed to initialize daily bonus command:', error);
     });
+    void shop.initialize().catch(error => {
+      console.error('Failed to initialize shop command:', error);
+    });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);
     });
@@ -390,6 +396,7 @@ client.on(Events.MessageDelete, reactionRoles.handleMessageDelete);
 client.on(Events.MessageCreate, counting.handleMessageCreate);
 client.on(Events.GuildMemberAdd, welcome.handleMemberAdd);
 client.on(Events.GuildMemberRemove, memberLeaves.handleMemberRemove);
+client.on(Events.GuildMemberRemove, shop.handleMemberRemove);
 client.on(Events.MessageCreate, nsfwInactivity.handleMessageCreate);
 client.on(Events.MessageReactionAdd, nsfwInactivity.handleReactionAdd);
 client.on(Events.VoiceStateUpdate, nsfwInactivity.handleVoiceStateUpdate);

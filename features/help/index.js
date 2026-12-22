@@ -20,7 +20,7 @@ export function createHelpFeature(client) {
       .setTitle('Bot commands')
       .addFields(
         { name: '/help', value: 'Show this command list.' },
-        { name: '/mystats', value: 'Show your personal Wordle stats.' },
+        { name: '/mystats, /stats server|user', value: 'Your personal Wordle stats, or server activity: who talks most, busiest hours and days, top channels, or one member.' },
         { name: 'Developers', value: '/devstats: saved Wordle stats and the cache file. /usage: which commands people use and which nobody touches. /status: uptime, memory, running commit and how many bot instances are online. /update: pull the latest code from GitHub and restart, with or without ngrok.' },
         { name: '/goon use|reset|decrease|increase|set', value: 'Add one to your goon count. Managing another member\'s count requires Manage Messages.' },
         { name: '/leaderboard', value: 'Show the top ten goon counts.' },
@@ -28,7 +28,6 @@ export function createHelpFeature(client) {
         { name: '/convert file|gif', value: 'Convert video, audio and images, e.g. mp4 to mp3, jpg to png, video to gif, or turn up to 10 images into an animated GIF.' },
         { name: '/cookie, /currency', value: 'Open a fortune cookie, or convert an amount between currencies, e.g. 100 EUR to CZK, at today\'s rate.' },
         { name: '/remind me|channel|list|cancel', value: 'Get a reminder by DM or in a channel, e.g. when: 2h, tomorrow 9:00, 24.12. 18:00, optionally repeating daily or weekly. List or cancel your upcoming reminders.' },
-        { name: '/stats server|user', value: 'Server activity: who talks most, busiest hours and days, top channels, or one member.' },
         { name: '🔥 Quote board', value: 'React with 🔥 at least three times to save a text-only message to #citaty.' },
         { name: '/counting', value: 'Counting channel score, record and hall of shame. Count up by one in #counting, never twice in a row.' },
         { name: '/welcome preview', value: 'Admins: preview the welcome card posted when someone joins.' },
@@ -38,6 +37,7 @@ export function createHelpFeature(client) {
         { name: '🎰 /slots, /roulette, /blackjack, /crash, /mines, /higherlower, /race', value: 'Bet Fur Points 🐾 against the bot. Slots: matching symbols pay, three paws win the jackpot, which grows with every lost bet. Roulette: bet on a color, even or odd, a range or a single number. Blackjack: hit, stand or double against the dealer. Crash: cash out before the climbing multiplier crashes. Mines: open tiles, avoid the bombs. Higher or lower: guess the next card. Race: everyone bets on an animal and watches it run.' },
         { name: '🐾 /pot, /coinflip, /rob', value: 'Bet Fur Points against each other. Pot: everyone throws points in and one member wins it all. Coinflip: heads or tails against another member. Rob: steal points, or pay a fine if you get caught.' },
         { name: '/daily', value: 'Claim free Fur Points once a day. Days in a row pay more.' },
+        { name: '/shop list|color|nickname|title|remove', value: "Spend Fur Points on a name color, a friend's nickname or a title for the leaderboards." },
         { name: '/casino', value: "The week's biggest win, biggest loss and unluckiest player, and how big the slots jackpot is." },
         { name: '/duel', value: 'Challenge someone to rock paper scissors or a coin flip, optionally betting goon points.' },
         { name: '/event create|list|edit|kick|cancel', value: 'Plan a hangout with limited spots. People join, leave or say maybe with buttons; a waitlist fills free spots and everyone going is pinged an hour before.' },

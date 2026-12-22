@@ -27,6 +27,15 @@ A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settl
 - **Higher or lower:** each right guess multiplies the payout by 97% of its fair odds, shown on the button, so safe guesses pay little. Aces are high and the same card loses. It ends by itself at ×500, and a game left alone for two minutes walks away with what it has.
 - **Race:** one race per channel, with 30 seconds to bet. 🦊 wins 30% of races and pays ×3.2, 🐺 25% ×3.8, 🐰 20% ×4.8, 🦝 15% ×6.4 and 🐲 10% ×9.5, so about 95 to 96% is paid back. Everyone bets against the bot, one bet each per race.
 
+### Changing the win chance
+
+`/furpoints chance set percent:<0-100> [member]` sets how often a round is won in `/slots`, `/roulette` and `/blackjack`, for one member or for everyone. A member's own chance beats the one for everyone. `reset` goes back to normal and `show` lists the changes. The server owner, members with the Administrator permission and anyone in `WIN_CHANCE_MANAGER_IDS` (`lib/config.js`) can use it.
+
+- The other games always use their normal odds, because the player picks when to stop or shares the round with others.
+- A win is a round that pays more than the bet. Rounds that aren't won lose the bet or give it back.
+- Payouts stay the same, so the chance applies to a ×36 roulette number just as it does to red. High chances create a lot of points.
+- In blackjack the result is decided at the deal. A member meant to win can't go over 21 (unless every card left would do it), and the dealer's hidden cards make the result come true.
+
 ## Betting against each other
 
 The points move between members, so the bot takes and adds nothing.
@@ -37,11 +46,12 @@ The points move between members, so the bot takes and adds nothing.
 
 `/casino` shows the biggest win, the biggest loss and the longest losing streak (the unluckiest player) of this week or last week. Weeks start on Monday.
 
-### Changing the win chance
+## Shop
 
-`/furpoints chance set percent:<0-100> [member]` sets how often a round is won in `/slots`, `/roulette` and `/blackjack`, for one member or for everyone. A member's own chance beats the one for everyone. `reset` goes back to normal and `show` lists the changes. The server owner, members with the Administrator permission and anyone in `WIN_CHANCE_MANAGER_IDS` (`lib/config.js`) can use it.
+| Item | Price | Env variable |
+| --- | --- | --- |
+| `/shop color`: a role in any color, right below the bot's own role | 500 | `FUR_SHOP_COLOR` |
+| `/shop nickname`: change a friend's nickname | 300 | `FUR_SHOP_NICKNAME` |
+| `/shop title`: up to 30 characters next to the name on `/furpoints leaderboard` and `/casino` | 200 | `FUR_SHOP_TITLE` |
 
-- The other games always use their normal odds, because the player picks when to stop or shares the round with others.
-- A win is a round that pays more than the bet. Rounds that aren't won lose the bet or give it back.
-- Payouts stay the same, so the chance applies to a ×36 roulette number just as it does to red. High chances create a lot of points.
-- In blackjack the result is decided at the deal. A member meant to win can't go over 21 (unless every card left would do it), and the dealer's hidden cards make the result come true.
+Colors need the Manage Roles permission and nicknames need Manage Nicknames. A color only shows on members whose other colored roles are below the bot's role, and the bot can't rename the owner or members above it. If a purchase fails, the member keeps the points. Color roles are deleted when their member leaves.

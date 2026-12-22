@@ -45,6 +45,8 @@ export async function createFurPointsFeature(client, {
     awarded: saved.awarded && typeof saved.awarded === 'object' ? saved.awarded : {},
     // Win chances in percent, by user ID or EVERYONE. Missing means the normal odds.
     chances: saved.chances && typeof saved.chances === 'object' ? saved.chances : {},
+    // Titles bought in /shop, by user ID.
+    titles: saved.titles && typeof saved.titles === 'object' ? saved.titles : {},
   };
   let queue = Promise.resolve();
   // Points riding on games still in progress. Kept in memory only, so a restart gives them back.
@@ -115,6 +117,23 @@ export async function createFurPointsFeature(client, {
     return run;
   }
 
+  // `title` null removes it. Resolves once saved.
+  function setTitle(userId, title) {
+    if (title === null) delete state.titles[userId];
+    else state.titles[userId] = title;
+    const run = queue.then(save);
+    queue = run.catch(error => console.error('Failed to save titles:', error));
+    return run;
+  }
+
+  const title = userId => state.titles[userId] ?? null;
+
+  // A mention, followed by the member's title if they have one.
+  const label = userId => `<@${userId}>${title(userId) ? ` *${title(userId)}*` : ''}`;
+
+  // Whether this member can give points, and so also remove other members' titles.
+  const isManager = interaction => hasAccess(interaction, managerIds);
+
   function hasAccess(interaction, ids) {
     if (!interaction.inCachedGuild?.()) return false;
     return interaction.user.id === interaction.guild.ownerId
@@ -173,7 +192,7 @@ export async function createFurPointsFeature(client, {
   }
 
   async function handleAdd(interaction) {
-    if (!hasAccess(interaction, managerIds)) {
+    if (!isManager(interaction)) {
       await interaction.reply({ content: 'Only moderators can give Fur Points.', flags: MessageFlags.Ephemeral });
       return;
     }
@@ -237,13 +256,13 @@ export async function createFurPointsFeature(client, {
       const user = interaction.options.getUser('member') ?? interaction.user;
       const self = user.id === interaction.user.id;
       await interaction.reply({
-        content: `${FUR} ${self ? 'You have' : `<@${user.id}> has`} **${balance(user.id)}** Fur Points.`,
+        content: `${FUR} ${self ? 'You have' : `${label(user.id)} has`} **${balance(user.id)}** Fur Points.`,
         allowedMentions: { parse: [] },
       });
       return;
     }
     const medals = ['🥇', '🥈', '🥉'];
-    const rows = leaderboard().map(([id, points], index) => `${medals[index] || `${index + 1}.`} <@${id}> — **${points}**`);
+    const rows = leaderboard().map(([id, points], index) => `${medals[index] || `${index + 1}.`} ${label(id)} — **${points}**`);
     const embed = new EmbedBuilder()
       .setColor(0xC27C0E)
       .setTitle(`${FUR} Fur Points leaderboard`)
@@ -258,5 +277,5 @@ export async function createFurPointsFeature(client, {
     void handle(interaction).catch(error => console.error('Failed to handle /furpoints:', error));
   }
 
-  return { initialize: registerCommands, handleInteraction, award, add, winChance, setWinChance, balance, available, hold, settle, onRound, flush, leaderboard };
+  return { initialize: registerCommands, handleInteraction, award, add, winChance, setWinChance, balance, available, hold, settle, onRound, setTitle, title, label, isManager, flush, leaderboard };
 }
