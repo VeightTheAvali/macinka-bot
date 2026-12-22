@@ -32,6 +32,7 @@ The points move between members, so the bot takes and adds nothing.
 
 - **Pot:** one pot per channel, open for a minute. Members can add points as often as they like, and each point is one ticket. With only one member in it, the points go back.
 - **Coinflip:** the challenger's bet is held until someone accepts, declines or two minutes pass. `/duel` has a coin flip too, but that one is for Goon points.
+- **Rob:** works 40% of the time. The loot, or the fine when caught, is 5 to 20% of what the target has, up to 500. A robber needs enough points for the biggest fine and has to wait 2 hours between tries, and a robbed member is safe for an hour. Points in unfinished games can't be stolen. Robberies don't count for `/casino`.
 
 `/casino` shows the biggest win, the biggest loss and the longest losing streak (the unluckiest player) of this week or last week. Weeks start on Monday.
 

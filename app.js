@@ -43,6 +43,7 @@ import { createHigherLowerFeature } from './features/higherlower/index.js';
 import { createRaceFeature } from './features/race/index.js';
 import { createPotFeature } from './features/pot/index.js';
 import { createCoinflipFeature } from './features/coinflip/index.js';
+import { createRobFeature } from './features/rob/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
@@ -134,6 +135,7 @@ const higherLower = createHigherLowerFeature(client, { furPoints });
 const race = createRaceFeature(client, { furPoints });
 const pot = createPotFeature(client, { furPoints });
 const coinflip = createCoinflipFeature(client, { furPoints });
+const rob = await createRobFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
@@ -182,6 +184,7 @@ const interactionHandlers = [
   race.handleInteraction,
   pot.handleInteraction,
   coinflip.handleInteraction,
+  rob.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -326,6 +329,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void coinflip.initialize().catch(error => {
       console.error('Failed to initialize coinflip command:', error);
+    });
+    void rob.initialize().catch(error => {
+      console.error('Failed to initialize rob command:', error);
     });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);

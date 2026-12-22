@@ -70,6 +70,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/race` | Starts a race between five animals in the channel. Everyone has 30 seconds to bet, by command or button, then the race plays out in chat. | Everyone |
 | `/pot` | Throws Fur Points into a shared pot, open for a minute. One member wins it all, with better odds for more points. | Everyone |
 | `/coinflip` | Challenges a member, or anyone, to a coinflip for Fur Points. The winner takes both bets. | Everyone |
+| `/rob` | Tries to steal some of a member's Fur Points. Getting caught costs a fine, paid to them. | Everyone |
 | `/casino` | Shows the week's biggest win, biggest loss and unluckiest player, plus the slots jackpot. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
@@ -300,6 +301,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.nsfw-activity.json` | Each member's last activity, inactivity warnings, exemptions, and the last 500 inactivity removals. |
 | `.voice-channels.json` | Temporary voice channels and their owners. |
 | `.casino.json` | The slots jackpot, and each member's biggest win, biggest loss and losing streak for this week and last week. |
+| `.rob.json` | Until when members can't rob again or are safe from robbers. |
 | `.fur-points.json` | Fur Point balances, changed win chances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |
