@@ -15,12 +15,14 @@
 
 `/slots`, `/roulette` and `/blackjack` bet Fur Points against the bot, from 1 up to `FUR_POINTS_MAX_BET` (1000 by default), and never more than the member has.
 
-A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settle(userId, stake, payout)` when it ends. Pass the game's name as the fourth argument of `settle` so the bet counts for the jackpot. Held stakes live only in memory, so if the bot restarts during a game the member keeps their points.
+A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settle(userId, stake, payout)` when it ends. Pass the game's name as the fourth argument of `settle` so the bet counts for the jackpot and `/casino`. Held stakes live only in memory, so if the bot restarts during a game the member keeps their points.
 
 - **Slots:** three of a kind pays ×100 🐾, ×25 🦊, ×10 🦴, ×8 🍋 or ×5 🍒. A pair pays ×5 🐾, ×2 🦊 or ×1 🍒 (bet back). About 96% of bets are paid back over time. Symbols, odds and payouts are in `features/slots/machine.js`.
 - **Slots jackpot:** 5% (`FUR_POINTS_JACKPOT_PERCENT`) of every bet lost against the bot goes into one shared jackpot, which starts at 100 points. 🐾🐾🐾 wins it on top of the normal ×100: all of it from a bet of 100, or a share for a smaller bet (a bet of 10 wins 10% of it). It is kept in `.casino.json`.
 - **Roulette:** a European wheel with one zero. Colors, even or odd and halves pay ×2, dozens ×3, a single number ×36. About 97% is paid back over time.
 - **Blackjack:** the dealer stands on 17, blackjack pays 3:2 rounded down, and doubling is allowed on the first two cards. There is no splitting. Each member has one hand at a time, and a hand left alone for two minutes stands by itself.
+
+`/casino` shows the biggest win, the biggest loss and the longest losing streak (the unluckiest player) of this week or last week. Weeks start on Monday.
 
 ### Changing the win chance
 

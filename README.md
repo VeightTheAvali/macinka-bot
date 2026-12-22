@@ -64,6 +64,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/slots` | Bets Fur Points on a slot machine spin. Three paws also win the jackpot, which grows with every bet lost against the bot. | Everyone |
 | `/roulette` | Bets Fur Points on red or black, even or odd, a range, or a single number. | Everyone |
 | `/blackjack` | Plays a hand of blackjack for Fur Points with Hit, Stand and Double buttons. | Everyone |
+| `/casino` | Shows the week's biggest win, biggest loss and unluckiest player, plus the slots jackpot. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
 | `/birthday remove` | Removes your saved birthday. | Everyone |
@@ -292,7 +293,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
 | `.nsfw-activity.json` | Each member's last activity, inactivity warnings, exemptions, and the last 500 inactivity removals. |
 | `.voice-channels.json` | Temporary voice channels and their owners. |
-| `.casino.json` | The slots jackpot. |
+| `.casino.json` | The slots jackpot, and each member's biggest win, biggest loss and losing streak for this week and last week. |
 | `.fur-points.json` | Fur Point balances, changed win chances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |

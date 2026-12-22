@@ -163,6 +163,7 @@ const interactionHandlers = [
   slots.handleInteraction,
   roulette.handleInteraction,
   blackjack.handleInteraction,
+  casino.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -286,6 +287,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void blackjack.initialize().catch(error => {
       console.error('Failed to initialize blackjack command:', error);
+    });
+    void casino.initialize().catch(error => {
+      console.error('Failed to initialize casino command:', error);
     });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);
