@@ -69,10 +69,11 @@ export async function createFurPointsFeature(client, {
     return state.balances[userId] ?? 0;
   }
 
-  // Gives the reward for `source` ('furdle', 'wordle', 'trivia') once per member and puzzle.
+  // Gives the reward for `source` ('furdle', 'wordle', 'trivia', 'daily') once per member and puzzle.
   // Returns the points given, or 0 when this member was already rewarded for it.
-  function award(source, puzzleId, userId) {
-    const amount = rewards[source];
+  // `bonus` comes on top of the normal reward.
+  function award(source, puzzleId, userId, bonus = 0) {
+    const amount = rewards[source] && rewards[source] + bonus;
     if (!amount || !userId || puzzleId === undefined || puzzleId === null) return Promise.resolve(0);
     const run = queue.then(async () => {
       const key = `${source}:${puzzleId}:${userId}`;

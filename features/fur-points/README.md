@@ -5,6 +5,7 @@
 | Solving the daily Furdle | 10 | `FUR_POINTS_FURDLE` |
 | A solved Wordle result in the Wordle source channel (X/6 earns nothing) | 5 | `FUR_POINTS_WORDLE` |
 | A correct daily Trivia answer | 5 | `FUR_POINTS_TRIVIA` |
+| `/daily`, once a day until midnight Prague time | 10, plus 2 for each day in a row, up to 22 from day 7 | `FUR_POINTS_DAILY` |
 
 - Each member is rewarded once per puzzle: per Furdle day, per Wordle day, per Trivia question day. Set a reward to `0` to turn it off.
 - Wordle results are rewarded when the results post appears or is edited while the bot is running. Old posts read during the startup history scan are not rewarded.

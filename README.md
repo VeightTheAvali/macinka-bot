@@ -71,6 +71,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/pot` | Throws Fur Points into a shared pot, open for a minute. One member wins it all, with better odds for more points. | Everyone |
 | `/coinflip` | Challenges a member, or anyone, to a coinflip for Fur Points. The winner takes both bets. | Everyone |
 | `/rob` | Tries to steal some of a member's Fur Points. Getting caught costs a fine, paid to them. | Everyone |
+| `/daily` | Claims free Fur Points once a day, with a bonus for days in a row. | Everyone |
 | `/casino` | Shows the week's biggest win, biggest loss and unluckiest player, plus the slots jackpot. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
@@ -157,6 +158,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # FUR_POINTS_FURDLE=10
    # FUR_POINTS_WORDLE=5
    # FUR_POINTS_TRIVIA=5
+   # FUR_POINTS_DAILY=10
    # FUR_POINTS_MAX_BET=1000
    # FUR_POINTS_JACKPOT_PERCENT=5
    # E621_BLACKLIST=
@@ -218,6 +220,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `FUR_POINTS_FURDLE` | `10` | Fur Points for solving the daily Furdle. |
 | `FUR_POINTS_WORDLE` | `5` | Fur Points for a solved Wordle result. |
 | `FUR_POINTS_TRIVIA` | `5` | Fur Points for a correct daily Trivia answer. |
+| `FUR_POINTS_DAILY` | `10` | Fur Points for `/daily` on the first day of a streak; `0` turns it off. |
 | `FUR_POINTS_MAX_BET` | `1000` | Most Fur Points one bet can be (doubling in blackjack can go over it). |
 | `FUR_POINTS_JACKPOT_PERCENT` | `5` | Percent of every bet lost against the bot that goes into the slots jackpot. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. `/update` also uses it to pull when git on the host has no saved GitHub login. |
@@ -302,6 +305,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.voice-channels.json` | Temporary voice channels and their owners. |
 | `.casino.json` | The slots jackpot, and each member's biggest win, biggest loss and losing streak for this week and last week. |
 | `.rob.json` | Until when members can't rob again or are safe from robbers. |
+| `.daily-bonus.json` | Each member's last `/daily` claim and streak. |
 | `.fur-points.json` | Fur Point balances, changed win chances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |

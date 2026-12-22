@@ -21,7 +21,7 @@ export async function takeBet(interaction, furPoints, bet = interaction.options.
   const inPlay = furPoints.balance(userId) - available;
   await interaction.reply({
     content: `You only have ${points(available)} to bet${inPlay > 0 ? ` (${inPlay} more in unfinished games)` : ''}. `
-      + 'Earn more by solving the Furdle, a Wordle or the daily Trivia.',
+      + 'Earn more by solving the Furdle, a Wordle or the daily Trivia, or claim your /daily bonus.',
     flags: MessageFlags.Ephemeral,
   });
   return null;
