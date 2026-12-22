@@ -71,7 +71,7 @@ export function createBlackjackFeature(client, {
       else dealerDrawsFor(hand.win, hand, randomInt);
     }
     const { text, payout } = outcome(hand.player, hand.dealer, hand.stake);
-    hand.result = { text, payout, balance: furPoints.settle(hand.userId, hand.stake, payout) };
+    hand.result = { text, payout, balance: furPoints.settle(hand.userId, hand.stake, payout, 'blackjack') };
   }
 
   function armTimeout(hand) {

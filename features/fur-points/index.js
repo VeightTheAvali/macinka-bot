@@ -49,6 +49,8 @@ export async function createFurPointsFeature(client, {
   let queue = Promise.resolve();
   // Points riding on games still in progress. Kept in memory only, so a restart gives them back.
   const held = new Map();
+  // Called with { game, userId, stake, payout } after every finished bet.
+  const roundListeners = [];
 
   async function save() {
     const cutoff = now() - KEEP_AWARDS_MS;
@@ -132,7 +134,8 @@ export async function createFurPointsFeature(client, {
 
   // Ends a game: releases the held stake and pays out `payout`, which includes the stake
   // (0 = lost, equal to the stake = push). Takes effect at once and is saved in the background.
-  function settle(userId, stake, payout) {
+  // Pass the `game` name when it was a bet, so it counts for the jackpot and the casino leaderboard.
+  function settle(userId, stake, payout, game = null) {
     const left = (held.get(userId) ?? 0) - stake;
     if (left > 0) held.set(userId, left);
     else held.delete(userId);
@@ -140,7 +143,20 @@ export async function createFurPointsFeature(client, {
       state.balances[userId] = balance(userId) + payout - stake;
       queue = queue.then(save).catch(error => console.error('Failed to save Fur Points:', error));
     }
+    if (game) {
+      for (const listener of roundListeners) {
+        try {
+          listener({ game, userId, stake, payout });
+        } catch (error) {
+          console.error('Failed to record a casino round:', error);
+        }
+      }
+    }
     return balance(userId);
+  }
+
+  function onRound(listener) {
+    roundListeners.push(listener);
   }
 
   // Resolves once every change so far has been saved.
@@ -241,5 +257,5 @@ export async function createFurPointsFeature(client, {
     void handle(interaction).catch(error => console.error('Failed to handle /furpoints:', error));
   }
 
-  return { initialize: registerCommands, handleInteraction, award, add, winChance, setWinChance, balance, available, hold, settle, flush, leaderboard };
+  return { initialize: registerCommands, handleInteraction, award, add, winChance, setWinChance, balance, available, hold, settle, onRound, flush, leaderboard };
 }

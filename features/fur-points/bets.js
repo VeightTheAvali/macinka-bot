@@ -13,15 +13,14 @@ export function addBetOption(command) {
 
 export const points = amount => `**${amount}** Fur Point${amount === 1 ? '' : 's'}`;
 
-// Holds the command's bet. Returns it, or null after telling the member they can't afford it.
-export async function takeBet(interaction, furPoints) {
-  const bet = interaction.options.getInteger('bet');
+// Holds the bet. Returns it, or null after telling the member they can't afford it.
+export async function takeBet(interaction, furPoints, bet = interaction.options.getInteger('bet')) {
   const userId = interaction.user.id;
   if (furPoints.hold(userId, bet)) return bet;
   const available = furPoints.available(userId);
   const inPlay = furPoints.balance(userId) - available;
   await interaction.reply({
-    content: `You only have ${points(available)} to bet${inPlay > 0 ? ` (${inPlay} more in your blackjack hand)` : ''}. `
+    content: `You only have ${points(available)} to bet${inPlay > 0 ? ` (${inPlay} more in unfinished games)` : ''}. `
       + 'Earn more by solving the Furdle, a Wordle or the daily Trivia.',
     flags: MessageFlags.Ephemeral,
   });

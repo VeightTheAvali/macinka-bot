@@ -3,14 +3,15 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
 import { CHANNELS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
-import { COLORS, addBetOption, decideWin, resultColor, resultText, takeBet } from '../fur-points/bets.js';
+import { COLORS, addBetOption, decideWin, points, resultColor, resultText, takeBet } from '../fur-points/bets.js';
+import { FULL_JACKPOT_BET } from '../casino/index.js';
 import { multiplier, payTable, spinFor } from './machine.js';
 
 export const slotsCommand = addBetOption(new SlashCommandBuilder()
   .setName('slots')
   .setDescription('Spin the slot machine for Fur Points'));
 
-export function createSlotsFeature(client, { furPoints, randomInt = cryptoRandomInt, spinMs = 1_500 } = {}) {
+export function createSlotsFeature(client, { furPoints, casino, randomInt = cryptoRandomInt, spinMs = 1_500 } = {}) {
   async function registerCommands() {
     const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Slots command registration');
     await channel.guild.commands.create(slotsCommand.toJSON());
@@ -21,7 +22,10 @@ export function createSlotsFeature(client, { furPoints, randomInt = cryptoRandom
       .setColor(color)
       .setTitle('🎰 Slots')
       .setDescription(`# ${reels.join(' ')}\n${text}`)
-      .addFields({ name: 'Payouts', value: payTable() })
+      .addFields(
+        { name: 'Payouts', value: payTable() },
+        { name: '💰 Jackpot for 🐾🐾🐾', value: `${points(casino.jackpot())}. A bet of ${FULL_JACKPOT_BET} or more wins all of it, a smaller bet wins a share.` },
+      )
       .setFooter({ text: `Bet: ${bet}` });
   }
 
@@ -31,14 +35,16 @@ export function createSlotsFeature(client, { furPoints, randomInt = cryptoRandom
     // Settled before anything is shown, so a failed reply can't leave the bet hanging.
     const win = decideWin(furPoints.winChance(interaction.user.id), randomInt);
     const reels = spinFor(win, randomInt);
-    const payout = bet * multiplier(reels);
-    const balance = furPoints.settle(interaction.user.id, bet, payout);
+    const isJackpot = reels.every(reel => reel === '🐾');
+    const jackpot = isJackpot ? casino.claimJackpot(bet) : 0;
+    const payout = bet * multiplier(reels) + jackpot;
+    const balance = furPoints.settle(interaction.user.id, bet, payout, 'slots');
 
     await interaction.reply({ embeds: [embed(['❔', '❔', '❔'], 'Spinning...', COLORS.playing, bet)] });
     await sleep(spinMs);
-    const jackpot = reels.every(reel => reel === '🐾') ? '**JACKPOT!** ' : '';
+    const cheer = isJackpot ? `**JACKPOT!** ${jackpot} of this came from the jackpot. ` : '';
     await interaction.editReply({
-      embeds: [embed(reels, jackpot + resultText(bet, payout, balance), resultColor(bet, payout), bet)],
+      embeds: [embed(reels, cheer + resultText(bet, payout, balance), resultColor(bet, payout), bet)],
     });
   }
 

@@ -33,12 +33,13 @@ import { createEventFeature } from './features/event/index.js';
 import { createNsfwInactivityFeature } from './features/nsfw-inactivity/index.js';
 import { createVoiceChannelsFeature } from './features/voice-channels/index.js';
 import { createFurPointsFeature } from './features/fur-points/index.js';
+import { createCasinoFeature } from './features/casino/index.js';
 import { createSlotsFeature } from './features/slots/index.js';
 import { createRouletteFeature } from './features/roulette/index.js';
 import { createBlackjackFeature } from './features/blackjack/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
-import { initializeJsonStateStore } from './lib/json-state.js';
+import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
 import { restartExitCode } from './lib/restart.js';
@@ -117,7 +118,8 @@ const memberLeaves = createMemberLeavesFeature(client);
 const hangman = createHangmanFeature(client);
 const trivia = await createTriviaFeature(client, { furPoints });
 const duel = createDuelFeature(client, { goon });
-const slots = createSlotsFeature(client, { furPoints });
+const casino = await createCasinoFeature(client, { furPoints });
+const slots = createSlotsFeature(client, { furPoints, casino });
 const roulette = createRouletteFeature(client, { furPoints });
 const blackjack = createBlackjackFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
@@ -425,6 +427,8 @@ async function stopBot() {
       console.error('Failed to update bot status before shutdown:', error);
       process.exitCode = 1;
     }
+
+    await flushJsonState();
 
     client.destroy();
     if (server.listening) {

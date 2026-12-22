@@ -45,7 +45,7 @@ export function createRouletteFeature(client, { furPoints, randomInt = cryptoRan
     const win = decideWin(furPoints.winChance(interaction.user.id), randomInt);
     const landed = spinWheel(choice, win, randomInt);
     const payout = choice.wins(landed) ? bet * choice.payout : 0;
-    const balance = furPoints.settle(interaction.user.id, bet, payout);
+    const balance = furPoints.settle(interaction.user.id, bet, payout, 'roulette');
 
     await interaction.reply({ embeds: [embed('The wheel is spinning...', COLORS.playing, bet, choice)] });
     await sleep(spinMs);

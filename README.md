@@ -61,7 +61,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/furpoints chance set` | Sets the chance to win `/slots`, `/roulette` and `/blackjack`, for one member or everyone. | Admins and `WIN_CHANCE_MANAGER_IDS` |
 | `/furpoints chance reset` | Goes back to the normal chance. | Admins and `WIN_CHANCE_MANAGER_IDS` |
 | `/furpoints chance show` | Shows the changed chances. | Admins and `WIN_CHANCE_MANAGER_IDS` |
-| `/slots` | Bets Fur Points on a slot machine spin. | Everyone |
+| `/slots` | Bets Fur Points on a slot machine spin. Three paws also win the jackpot, which grows with every bet lost against the bot. | Everyone |
 | `/roulette` | Bets Fur Points on red or black, even or odd, a range, or a single number. | Everyone |
 | `/blackjack` | Plays a hand of blackjack for Fur Points with Hit, Stand and Double buttons. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
@@ -150,6 +150,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # FUR_POINTS_WORDLE=5
    # FUR_POINTS_TRIVIA=5
    # FUR_POINTS_MAX_BET=1000
+   # FUR_POINTS_JACKPOT_PERCENT=5
    # E621_BLACKLIST=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
@@ -209,7 +210,8 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `FUR_POINTS_FURDLE` | `10` | Fur Points for solving the daily Furdle. |
 | `FUR_POINTS_WORDLE` | `5` | Fur Points for a solved Wordle result. |
 | `FUR_POINTS_TRIVIA` | `5` | Fur Points for a correct daily Trivia answer. |
-| `FUR_POINTS_MAX_BET` | `1000` | Most Fur Points one `/slots`, `/roulette` or `/blackjack` bet can be (doubling in blackjack can go over it). |
+| `FUR_POINTS_MAX_BET` | `1000` | Most Fur Points one bet can be (doubling in blackjack can go over it). |
+| `FUR_POINTS_JACKPOT_PERCENT` | `5` | Percent of every bet lost against the bot that goes into the slots jackpot. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. `/update` also uses it to pull when git on the host has no saved GitHub login. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
@@ -290,6 +292,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
 | `.nsfw-activity.json` | Each member's last activity, inactivity warnings, exemptions, and the last 500 inactivity removals. |
 | `.voice-channels.json` | Temporary voice channels and their owners. |
+| `.casino.json` | The slots jackpot. |
 | `.fur-points.json` | Fur Point balances, changed win chances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |
