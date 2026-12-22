@@ -58,6 +58,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/furpoints balance` | Shows your or another member's Fur Points. | Everyone |
 | `/furpoints leaderboard` | Shows the top Fur Point earners. | Everyone |
 | `/slots` | Bets Fur Points on a slot machine spin. | Everyone |
+| `/roulette` | Bets Fur Points on red or black, even or odd, a range, or a single number. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
 | `/birthday remove` | Removes your saved birthday. | Everyone |

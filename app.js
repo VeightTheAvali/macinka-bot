@@ -34,6 +34,7 @@ import { createNsfwInactivityFeature } from './features/nsfw-inactivity/index.js
 import { createVoiceChannelsFeature } from './features/voice-channels/index.js';
 import { createFurPointsFeature } from './features/fur-points/index.js';
 import { createSlotsFeature } from './features/slots/index.js';
+import { createRouletteFeature } from './features/roulette/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { initializeJsonStateStore } from './lib/json-state.js';
@@ -116,6 +117,7 @@ const hangman = createHangmanFeature(client);
 const trivia = await createTriviaFeature(client, { furPoints });
 const duel = createDuelFeature(client, { goon });
 const slots = createSlotsFeature(client, { furPoints });
+const roulette = createRouletteFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
@@ -155,6 +157,7 @@ const interactionHandlers = [
   sticky.handleInteraction,
   furPoints.handleInteraction,
   slots.handleInteraction,
+  roulette.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -272,6 +275,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void slots.initialize().catch(error => {
       console.error('Failed to initialize slots command:', error);
+    });
+    void roulette.initialize().catch(error => {
+      console.error('Failed to initialize roulette command:', error);
     });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);
