@@ -115,3 +115,37 @@ test('an abandoned hand stands by itself', async () => {
   assert.match(text(sent.at(-1)), /took too long.*19 beats 18/);
   assert.equal(furPoints.available('a'), 20);
 });
+
+test('a win chance of 100 or 0 holds whatever the member does below 20', async () => {
+  const statePath = join(mkdtempSync(join(tmpdir(), 'blackjack-')), 'state.json');
+  const furPoints = await createFurPointsFeature({}, { statePath, rewards: { furdle: 10 } });
+  const feature = createBlackjackFeature({}, { furPoints });
+  await furPoints.add('a', 1_000_000);
+  for (const chance of [100, 0]) {
+    await furPoints.setWinChance('a', chance);
+    for (let i = 0; i < 400; i += 1) {
+      const before = furPoints.balance('a');
+      let shown;
+      const record = async payload => { shown = payload; };
+      await feature.handleInteraction({
+        isChatInputCommand: () => true, commandName: 'blackjack', user: { id: 'a' },
+        options: { getInteger: () => 10 }, reply: record, editReply: record,
+      });
+      while (shown.components.length) {
+        const upcard = shown.embeds[0].data.fields[0].value.split(' ')[0];
+        const id = shown.components[0].components[0].data.custom_id.split(':')[1];
+        const mine = Number(shown.embeds[0].data.fields[1].value.match(/\((\d+)\)/)[1]);
+        const action = mine >= 20 ? 'stand' : ['hit', 'stand', shown.components[0].components[2].data.disabled ? 'hit' : 'double'][randomInt(3)];
+        await feature.handleInteraction({
+          isButton: () => true, customId: `blackjack:${id}:${action}`, user: { id: 'a' },
+          reply: record, update: record, editReply: record,
+        });
+        assert.ok(shown.embeds[0].data.fields[0].value.startsWith(upcard), 'the face-up card stays');
+      }
+      const cardsShown = shown.embeds[0].data.fields.flatMap(field => field.value.match(/`[^`]+`/g));
+      assert.equal(new Set(cardsShown).size, cardsShown.length, 'no card twice');
+      assert.equal(furPoints.balance('a') > before, chance === 100, shown.embeds[0].data.description);
+    }
+  }
+  await furPoints.flush();
+});

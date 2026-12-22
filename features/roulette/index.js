@@ -3,8 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { CHANNELS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
-import { COLORS, addBetOption, resultColor, resultText, takeBet } from '../fur-points/bets.js';
-import { BETS, COLOR_EMOJI, POCKETS, color, numberBet } from './wheel.js';
+import { COLORS, addBetOption, decideWin, resultColor, resultText, takeBet } from '../fur-points/bets.js';
+import { BETS, COLOR_EMOJI, POCKETS, color, numberBet, spinWheel } from './wheel.js';
 
 export const rouletteCommand = addBetOption(new SlashCommandBuilder()
   .setName('roulette')
@@ -42,7 +42,8 @@ export function createRouletteFeature(client, { furPoints, randomInt = cryptoRan
     const bet = await takeBet(interaction, furPoints);
     if (bet === null) return;
     // Settled before anything is shown, so a failed reply can't leave the bet hanging.
-    const landed = randomInt(POCKETS);
+    const win = decideWin(furPoints.winChance(interaction.user.id), randomInt);
+    const landed = spinWheel(choice, win, randomInt);
     const payout = choice.wins(landed) ? bet * choice.payout : 0;
     const balance = furPoints.settle(interaction.user.id, bet, payout);
 

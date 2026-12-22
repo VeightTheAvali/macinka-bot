@@ -23,6 +23,13 @@ export const BETS = {
   dozen3: { label: '3rd dozen (25 to 36)', payout: 3, wins: n => n >= 25 },
 };
 
+// Where the ball lands. With `win` true or false it only picks pockets where `bet` wins, or loses.
+export function spinWheel(bet, win, randomInt) {
+  if (win === null) return randomInt(POCKETS);
+  const pockets = Array.from({ length: POCKETS }, (_, number) => number).filter(number => bet.wins(number) === win);
+  return pockets[randomInt(pockets.length)];
+}
+
 export function numberBet(number) {
   return { label: `number ${number}`, payout: NUMBER_PAYOUT, wins: n => n === number };
 }

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { randomInt } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createFurPointsFeature } from '../fur-points/index.js';
 import { createRouletteFeature, rouletteCommand } from './index.js';
-import { BETS, POCKETS, color, numberBet } from './wheel.js';
+import { BETS, POCKETS, color, numberBet, spinWheel } from './wheel.js';
 
 const pockets = Array.from({ length: POCKETS }, (_, number) => number);
 
@@ -49,4 +50,13 @@ test('/roulette pays, loses, and wants exactly one choice', async () => {
 
 test('the command definition is valid', () => {
   assert.deepEqual(rouletteCommand.toJSON().options.map(option => option.name), ['bet', 'on', 'number']);
+});
+
+test('a decided spin always wins or always loses, on every bet', () => {
+  for (const bet of [...Object.values(BETS), numberBet(0), numberBet(17)]) {
+    for (let i = 0; i < 100; i += 1) {
+      assert.equal(bet.wins(spinWheel(bet, true, randomInt)), true, bet.label);
+      assert.equal(bet.wins(spinWheel(bet, false, randomInt)), false, bet.label);
+    }
+  }
 });

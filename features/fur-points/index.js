@@ -1,6 +1,6 @@
-import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { fileURLToPath } from 'node:url';
-import { CHANNELS, FUR_POINT_REWARDS, FUR_POINTS_MANAGER_IDS } from '../../lib/config.js';
+import { CHANNELS, FUR_POINT_REWARDS, FUR_POINTS_MANAGER_IDS, WIN_CHANCE_MANAGER_IDS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 
@@ -8,6 +8,7 @@ const STATE_PATH = fileURLToPath(new URL('../../.fur-points.json', import.meta.u
 // Reward records older than this are forgotten; puzzles that old can't be rewarded again anyway.
 const KEEP_AWARDS_MS = 60 * 86_400_000;
 export const FUR = '🐾';
+const EVERYONE = 'everyone';
 // Most points one /furpoints add can give, so a typo can't wreck the leaderboard.
 export const MAX_GIFT = 10_000;
 
@@ -21,18 +22,29 @@ export const furPointsCommand = new SlashCommandBuilder()
     .addUserOption(option => option.setName('member').setDescription('Who gets the points').setRequired(true))
     .addIntegerOption(option => option.setName('points').setDescription('How many Fur Points to add')
       .setRequired(true).setMinValue(1).setMaxValue(MAX_GIFT))
-    .addStringOption(option => option.setName('reason').setDescription('Why, shown in the message').setMaxLength(200)));
+    .addStringOption(option => option.setName('reason').setDescription('Why, shown in the message').setMaxLength(200)))
+  .addSubcommandGroup(group => group.setName('chance').setDescription('Admins: change how often bets win')
+    .addSubcommand(subcommand => subcommand.setName('set').setDescription('Set the chance to win /slots, /roulette and /blackjack')
+      .addIntegerOption(option => option.setName('percent').setDescription('Chance to win a round, 0 to 100')
+        .setRequired(true).setMinValue(0).setMaxValue(100))
+      .addUserOption(option => option.setName('member').setDescription('Whose chance (default: everyone)')))
+    .addSubcommand(subcommand => subcommand.setName('reset').setDescription('Go back to the normal chance')
+      .addUserOption(option => option.setName('member').setDescription('Whose chance (default: the one for everyone)')))
+    .addSubcommand(subcommand => subcommand.setName('show').setDescription('Show the changed chances')));
 
 export async function createFurPointsFeature(client, {
   statePath = STATE_PATH,
   rewards = FUR_POINT_REWARDS,
   managerIds = FUR_POINTS_MANAGER_IDS,
+  chanceManagerIds = WIN_CHANCE_MANAGER_IDS,
   now = () => Date.now(),
 } = {}) {
   const saved = await readJsonState(statePath) || {};
   const state = {
     balances: saved.balances && typeof saved.balances === 'object' ? saved.balances : {},
     awarded: saved.awarded && typeof saved.awarded === 'object' ? saved.awarded : {},
+    // Win chances in percent, by user ID or EVERYONE. Missing means the normal odds.
+    chances: saved.chances && typeof saved.chances === 'object' ? saved.chances : {},
   };
   let queue = Promise.resolve();
   // Points riding on games still in progress. Kept in memory only, so a restart gives them back.
@@ -84,10 +96,26 @@ export async function createFurPointsFeature(client, {
     return run;
   }
 
-  function canManage(interaction) {
+  // The chance in percent an admin set for this member (or else for everyone), or null for normal odds.
+  function winChance(userId) {
+    return state.chances[userId] ?? state.chances[EVERYONE] ?? null;
+  }
+
+  // `percent` null goes back to normal. Resolves once saved.
+  function setWinChance(target, percent) {
+    const run = queue.then(async () => {
+      if (percent === null) delete state.chances[target];
+      else state.chances[target] = percent;
+      await save();
+    });
+    queue = run.catch(error => console.error('Failed to save win chances:', error));
+    return run;
+  }
+
+  function hasAccess(interaction, ids) {
     if (!interaction.inCachedGuild?.()) return false;
     return interaction.user.id === interaction.guild.ownerId
-      || managerIds.some(id => id === interaction.user.id || interaction.member.roles.cache.has(id));
+      || ids.some(id => id === interaction.user.id || interaction.member.roles.cache.has(id));
   }
 
   // What a member can still bet: their balance minus stakes in unfinished games.
@@ -128,7 +156,7 @@ export async function createFurPointsFeature(client, {
   }
 
   async function handleAdd(interaction) {
-    if (!canManage(interaction)) {
+    if (!hasAccess(interaction, managerIds)) {
       await interaction.reply({ content: 'Only moderators can give Fur Points.', flags: MessageFlags.Ephemeral });
       return;
     }
@@ -148,10 +176,44 @@ export async function createFurPointsFeature(client, {
     });
   }
 
+  async function handleChance(interaction, subcommand) {
+    if (!hasAccess(interaction, chanceManagerIds) && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      await interaction.reply({ content: 'Only admins can change win chances.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    if (subcommand === 'show') {
+      const { [EVERYONE]: everyone, ...members } = state.chances;
+      const rows = Object.entries(members).map(([id, percent]) => `<@${id}>: **${percent}%**`);
+      const embed = new EmbedBuilder()
+        .setColor(0xC27C0E)
+        .setTitle('🎲 Win chances')
+        // An embed description holds 4096 characters.
+        .setDescription([`Everyone${rows.length ? ' else' : ''}: **${everyone === undefined ? 'normal' : `${everyone}%`}**`, ...rows.slice(0, 100)].join('\n'));
+      await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+      return;
+    }
+    const user = interaction.options.getUser('member');
+    const percent = subcommand === 'set' ? interaction.options.getInteger('percent') : null;
+    await setWinChance(user?.id ?? EVERYONE, percent);
+    console.log(`Fur Points: ${interaction.user.id} set the win chance of ${user?.id ?? EVERYONE} to ${percent ?? 'normal'}.`);
+    const who = user ? `<@${user.id}>` : 'everyone';
+    let result = percent === null ? 'back to normal' : `to **${percent}%**`;
+    if (user && percent === null && winChance(user.id) !== null) result = `back to the **${winChance(user.id)}%** set for everyone`;
+    await interaction.reply({
+      content: `🎲 <@${interaction.user.id}> set the win chance for ${who} ${result} in /slots, /roulette and /blackjack.`
+        + (!user && Object.keys(state.chances).some(id => id !== EVERYONE) ? ' Members with their own chance keep it.' : ''),
+      allowedMentions: { parse: [] },
+    });
+  }
+
   async function handle(interaction) {
     const subcommand = interaction.options.getSubcommand();
     if (subcommand === 'add') {
       await handleAdd(interaction);
+      return;
+    }
+    if (['set', 'reset', 'show'].includes(subcommand)) {
+      await handleChance(interaction, subcommand);
       return;
     }
     if (subcommand === 'balance') {
@@ -179,5 +241,5 @@ export async function createFurPointsFeature(client, {
     void handle(interaction).catch(error => console.error('Failed to handle /furpoints:', error));
   }
 
-  return { initialize: registerCommands, handleInteraction, award, add, balance, available, hold, settle, flush, leaderboard };
+  return { initialize: registerCommands, handleInteraction, award, add, winChance, setWinChance, balance, available, hold, settle, flush, leaderboard };
 }

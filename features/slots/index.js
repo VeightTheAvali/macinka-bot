@@ -3,8 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
 import { CHANNELS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
-import { COLORS, addBetOption, resultColor, resultText, takeBet } from '../fur-points/bets.js';
-import { multiplier, payTable, spin } from './machine.js';
+import { COLORS, addBetOption, decideWin, resultColor, resultText, takeBet } from '../fur-points/bets.js';
+import { multiplier, payTable, spinFor } from './machine.js';
 
 export const slotsCommand = addBetOption(new SlashCommandBuilder()
   .setName('slots')
@@ -29,7 +29,8 @@ export function createSlotsFeature(client, { furPoints, randomInt = cryptoRandom
     const bet = await takeBet(interaction, furPoints);
     if (bet === null) return;
     // Settled before anything is shown, so a failed reply can't leave the bet hanging.
-    const reels = spin(randomInt);
+    const win = decideWin(furPoints.winChance(interaction.user.id), randomInt);
+    const reels = spinFor(win, randomInt);
     const payout = bet * multiplier(reels);
     const balance = furPoints.settle(interaction.user.id, bet, payout);
 

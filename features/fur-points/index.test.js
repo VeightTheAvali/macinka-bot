@@ -3,9 +3,10 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { solvedWordleResults } from '../wordle/index.js';
 import { FUR_POINTS_MANAGER_IDS } from '../../lib/config.js';
-import { createFurPointsFeature } from './index.js';
+import { createFurPointsFeature, furPointsCommand } from './index.js';
 
 const rewards = { furdle: 10, wordle: 5, trivia: 3 };
 
@@ -123,4 +124,45 @@ test('/furpoints add works for the owner and manager roles or users, and nobody 
   assert.deepEqual(reply.allowedMentions, { users: ['a'] });
   assert.equal((await run({ userId: 'owner', bot: true })).flags, 64);
   assert.equal((await make()).balance('a'), 200, 'saved');
+});
+
+test('/furpoints chance is for admins, and a member chance beats the one for everyone', async () => {
+  const { feature, make } = await setup();
+  const run = async (subcommand, { userId = 'x', roles = [], admin = false, percent = null, member = null } = {}) => {
+    let reply;
+    feature.handleInteraction({
+      isChatInputCommand: () => true,
+      inCachedGuild: () => true,
+      commandName: 'furpoints',
+      user: { id: userId },
+      guild: { ownerId: 'owner' },
+      member: { roles: { cache: new Map(roles.map(id => [id, {}])) } },
+      memberPermissions: new PermissionsBitField(admin ? PermissionFlagsBits.Administrator : 0n),
+      options: { getSubcommand: () => subcommand, getUser: () => member && { id: member }, getInteger: () => percent },
+      reply: async payload => { reply = payload; },
+    });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return reply;
+  };
+
+  assert.equal((await run('set', { percent: 90 })).flags, 64);
+  assert.equal((await run('set', { percent: 90, roles: ['1579959429317533736'] })).flags, 64, 'moderators are not admins');
+  assert.equal((await run('show')).content, 'Only admins can change win chances.');
+  assert.equal(feature.winChance('a'), null);
+
+  assert.match((await run('set', { percent: 0, member: 'a', roles: ['1580599617727500449'] })).content, /for <@a> to \*\*0%\*\*/);
+  assert.match((await run('set', { percent: 60, admin: true })).content, /for everyone to \*\*60%\*\*.*keep it/);
+  assert.equal(feature.winChance('a'), 0);
+  assert.equal(feature.winChance('b'), 60);
+  assert.equal((await run('show', { userId: 'owner' })).embeds[0].data.description, 'Everyone else: **60%**\n<@a>: **0%**');
+  assert.equal((await make()).winChance('a'), 0, 'saved');
+
+  assert.match((await run('reset', { member: 'a', userId: '1580599617727500449' })).content, /back to the \*\*60%\*\* set for everyone/);
+  assert.equal(feature.winChance('a'), 60);
+  assert.match((await run('reset', { admin: true })).content, /back to normal/);
+  assert.equal(feature.winChance('a'), null);
+});
+
+test('the command definition is valid', () => {
+  assert.deepEqual(furPointsCommand.toJSON().options.map(option => option.name), ['balance', 'leaderboard', 'add', 'chance']);
 });

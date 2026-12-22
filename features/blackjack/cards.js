@@ -1,14 +1,17 @@
 const SUITS = ['♠', '♥', '♦', '♣'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
-// A full shuffled deck. `randomInt(n)` returns a whole number from 0 to n - 1.
-export function shuffledDeck(randomInt) {
-  const deck = SUITS.flatMap(suit => RANKS.map(rank => ({ rank, suit })));
+// Shuffles in place. `randomInt(n)` returns a whole number from 0 to n - 1.
+export function shuffle(deck, randomInt) {
   for (let i = deck.length - 1; i > 0; i -= 1) {
     const j = randomInt(i + 1);
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck;
+}
+
+export function shuffledDeck(randomInt) {
+  return shuffle(SUITS.flatMap(suit => RANKS.map(rank => ({ rank, suit }))), randomInt);
 }
 
 // Best total: one ace counts as 11 when that doesn't go over 21.
@@ -37,4 +40,36 @@ export function outcome(player, dealer, stake) {
   if (mine > theirs) return { text: `${mine} beats ${theirs}.`, payout: stake * 2 };
   if (mine < theirs) return { text: `${theirs} beats ${mine}.`, payout: 0 };
   return { text: `Push, you both have ${mine}.`, payout: stake };
+}
+
+export function dealerDraws(dealer, deck) {
+  while (total(dealer) < 17) dealer.push(deck.pop());
+}
+
+// Plenty for every total: even the rarest dealer hand needed comes up in a few percent of shuffles.
+const MAX_SHUFFLES = 2_000;
+
+// Plays the dealer so the player wins (`win` true) or doesn't (false). Only cards the player
+// hasn't seen change: the dealer's face-down card and the rest of the deck.
+export function dealerDrawsFor(win, hand, randomInt) {
+  const [upcard, facedown] = hand.dealer;
+  const unseen = [facedown, ...hand.deck];
+  for (let i = 0; i < MAX_SHUFFLES; i += 1) {
+    const deck = shuffle([...unseen], randomInt);
+    const dealer = [upcard, deck.pop()];
+    // The dealer would have shown a blackjack right after the deal.
+    if (isBlackjack(dealer)) continue;
+    dealerDraws(dealer, deck);
+    if (outcome(hand.player, dealer, hand.stake).payout > hand.stake === win) {
+      Object.assign(hand, { dealer, deck });
+      return;
+    }
+  }
+  dealerDraws(hand.dealer, hand.deck);
+}
+
+// Takes the next card that doesn't put the player over 21, or the next card if they all do.
+export function drawSafely(player, deck) {
+  const index = deck.findLastIndex(card => total([...player, card]) <= 21);
+  return index === -1 ? deck.pop() : deck.splice(index, 1)[0];
 }

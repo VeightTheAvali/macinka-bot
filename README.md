@@ -58,6 +58,9 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/furpoints balance` | Shows your or another member's Fur Points. | Everyone |
 | `/furpoints leaderboard` | Shows the top Fur Point earners. | Everyone |
 | `/furpoints add` | Gives a member Fur Points, with an optional reason. | Owner and `FUR_POINTS_MANAGER_IDS` |
+| `/furpoints chance set` | Sets the chance to win `/slots`, `/roulette` and `/blackjack`, for one member or everyone. | Admins and `WIN_CHANCE_MANAGER_IDS` |
+| `/furpoints chance reset` | Goes back to the normal chance. | Admins and `WIN_CHANCE_MANAGER_IDS` |
+| `/furpoints chance show` | Shows the changed chances. | Admins and `WIN_CHANCE_MANAGER_IDS` |
 | `/slots` | Bets Fur Points on a slot machine spin. | Everyone |
 | `/roulette` | Bets Fur Points on red or black, even or odd, a range, or a single number. | Everyone |
 | `/blackjack` | Plays a hand of blackjack for Fur Points with Hit, Stand and Double buttons. | Everyone |
@@ -246,6 +249,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `ROLE_IDS.nsfw` | Self-assigned NSFW role removed after inactivity; empty finds the role named `gooner`. |
 | `ROLE_IDS.restrictedAccessModerators` | Role allowed to approve or deny restricted-access requests. |
 | `FUR_POINTS_MANAGER_IDS` | Role or user IDs that can give points with `/furpoints add`; the server owner always can. |
+| `WIN_CHANCE_MANAGER_IDS` | Role or user IDs that can use `/furpoints chance`; the server owner and members with the Administrator permission always can. |
 | `COMMANDS.restrictedAccess` | Slash-command name for requesting restricted access (default: `nsfw-irl`). |
 | `DEVELOPER_ROLE_NAME` | Role allowed to use the developer commands `/devstats`, `/usage`, `/status` and `/update` (default: `Developer`). |
 
@@ -286,7 +290,7 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
 | `.nsfw-activity.json` | Each member's last activity, inactivity warnings, exemptions, and the last 500 inactivity removals. |
 | `.voice-channels.json` | Temporary voice channels and their owners. |
-| `.fur-points.json` | Fur Point balances and which puzzles each member was already rewarded for (kept 60 days). |
+| `.fur-points.json` | Fur Point balances, changed win chances and which puzzles each member was already rewarded for (kept 60 days). |
 | `.furdle-daily.json` | Today's Furdle answer and each player's game. |
 | `names.json` | Mutable Furdle name list. |
 | `.furdle-name-history.json` | The latest 20 Furdle name-list snapshots and add/restore audit details. |

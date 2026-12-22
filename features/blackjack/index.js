@@ -4,8 +4,10 @@ import {
 } from 'discord.js';
 import { CHANNELS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
-import { COLORS, addBetOption, resultColor, resultText, takeBet } from '../fur-points/bets.js';
-import { isBlackjack, outcome, show, shuffledDeck, total } from './cards.js';
+import { COLORS, addBetOption, decideWin, resultColor, resultText, takeBet } from '../fur-points/bets.js';
+import {
+  dealerDraws, dealerDrawsFor, drawSafely, isBlackjack, outcome, show, shuffledDeck, total,
+} from './cards.js';
 
 const TIMEOUT_MS = 2 * 60_000;
 
@@ -15,7 +17,8 @@ export const blackjackCommand = addBetOption(new SlashCommandBuilder()
 
 export function createBlackjackFeature(client, {
   furPoints,
-  makeDeck = () => shuffledDeck(cryptoRandomInt),
+  randomInt = cryptoRandomInt,
+  makeDeck = () => shuffledDeck(randomInt),
   timeoutMs = TIMEOUT_MS,
 } = {}) {
   // One unfinished hand per member, by user ID.
@@ -63,8 +66,9 @@ export function createBlackjackFeature(client, {
   function finish(hand) {
     clearTimeout(hand.timer);
     hands.delete(hand.userId);
-    if (total(hand.player) <= 21 && !isBlackjack(hand.player)) {
-      while (total(hand.dealer) < 17) hand.dealer.push(hand.deck.pop());
+    if (total(hand.player) <= 21 && !isBlackjack(hand.player) && !isBlackjack(hand.dealer)) {
+      if (hand.win === null) dealerDraws(hand.dealer, hand.deck);
+      else dealerDrawsFor(hand.win, hand, randomInt);
     }
     const { text, payout } = outcome(hand.player, hand.dealer, hand.stake);
     hand.result = { text, payout, balance: furPoints.settle(hand.userId, hand.stake, payout) };
@@ -80,6 +84,17 @@ export function createBlackjackFeature(client, {
     hand.timer.unref?.();
   }
 
+  // Deals two cards each. When `win` is decided, deals again if a blackjack would end the hand the other way.
+  function dealCards(stake, win) {
+    for (;;) {
+      const deck = makeDeck();
+      const player = [deck.pop(), deck.pop()];
+      const dealer = [deck.pop(), deck.pop()];
+      const over = isBlackjack(player) || isBlackjack(dealer);
+      if (win === null || !over || outcome(player, dealer, stake).payout > stake === win) return { deck, player, dealer };
+    }
+  }
+
   async function deal(interaction) {
     const userId = interaction.user.id;
     if (hands.has(userId)) {
@@ -88,10 +103,10 @@ export function createBlackjackFeature(client, {
     }
     const stake = await takeBet(interaction, furPoints);
     if (stake === null) return;
-    const deck = makeDeck();
+    const win = decideWin(furPoints.winChance(userId), randomInt);
     const hand = {
-      id: randomUUID(), userId, stake, deck, interaction,
-      player: [deck.pop(), deck.pop()], dealer: [deck.pop(), deck.pop()],
+      id: randomUUID(), userId, stake, win, interaction,
+      ...dealCards(stake, win),
       doubled: false, result: null, timer: null,
     };
     hands.set(userId, hand);
@@ -124,7 +139,9 @@ export function createBlackjackFeature(client, {
     }
     // A reply can only be edited for 15 minutes, so the timeout uses the newest interaction.
     hand.interaction = interaction;
-    if (action !== 'stand') hand.player.push(hand.deck.pop());
+    if (action !== 'stand') {
+      hand.player.push(hand.win ? drawSafely(hand.player, hand.deck) : hand.deck.pop());
+    }
     if (action !== 'hit' || total(hand.player) >= 21) finish(hand);
     else armTimeout(hand);
     await interaction.update(view(hand));

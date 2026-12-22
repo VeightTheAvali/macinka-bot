@@ -20,3 +20,11 @@ A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settl
 - **Slots:** three of a kind pays ×100 🐾, ×25 🦊, ×10 🦴, ×8 🍋 or ×5 🍒. A pair pays ×5 🐾, ×2 🦊 or ×1 🍒 (bet back). About 96% of bets are paid back over time. Symbols, odds and payouts are in `features/slots/machine.js`.
 - **Roulette:** a European wheel with one zero. Colors, even or odd and halves pay ×2, dozens ×3, a single number ×36. About 97% is paid back over time.
 - **Blackjack:** the dealer stands on 17, blackjack pays 3:2 rounded down, and doubling is allowed on the first two cards. There is no splitting. Each member has one hand at a time, and a hand left alone for two minutes stands by itself.
+
+### Changing the win chance
+
+`/furpoints chance set percent:<0-100> [member]` sets how often a round is won in all three games, for one member or for everyone. A member's own chance beats the one for everyone. `reset` goes back to normal and `show` lists the changes. The server owner, members with the Administrator permission and anyone in `WIN_CHANCE_MANAGER_IDS` (`lib/config.js`) can use it.
+
+- A win is a round that pays more than the bet. Rounds that aren't won lose the bet or give it back.
+- Payouts stay the same, so the chance applies to a ×36 roulette number just as it does to red. High chances create a lot of points.
+- In blackjack the result is decided at the deal. A member meant to win can't go over 21 (unless every card left would do it), and the dealer's hidden cards make the result come true.

@@ -15,6 +15,13 @@ export function spin(randomInt) {
   return [0, 1, 2].map(() => REEL[randomInt(REEL.length)]);
 }
 
+// Like spin, but with `win` true or false it only stops on reels that pay more than the bet, or don't.
+export function spinFor(win, randomInt) {
+  let reels = spin(randomInt);
+  while (win !== null && multiplier(reels) > 1 !== win) reels = spin(randomInt);
+  return reels;
+}
+
 export function multiplier(reels) {
   for (const { emoji, three, two } of SYMBOLS) {
     const count = reels.filter(reel => reel === emoji).length;

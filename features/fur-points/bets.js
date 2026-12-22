@@ -36,6 +36,12 @@ export function resultText(stake, payout, balance) {
   return `${outcome} Balance: **${balance}** ${FUR}`;
 }
 
+// Decides a round before it is played when an admin set the win chance (a percentage).
+// Returns true for a win, false for no win, or null to leave it to the game's normal odds.
+export function decideWin(chance, randomInt) {
+  return chance === null ? null : randomInt(100) < chance;
+}
+
 export const COLORS = { playing: 0xE67E22, win: 0x2ECC71, push: 0x95A5A6, lose: 0xE74C3C };
 
 export function resultColor(stake, payout) {

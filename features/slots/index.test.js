@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { randomInt } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createFurPointsFeature } from '../fur-points/index.js';
 import { createSlotsFeature, slotsCommand } from './index.js';
-import { SYMBOLS, multiplier, spin } from './machine.js';
+import { SYMBOLS, multiplier, spin, spinFor } from './machine.js';
 
 async function setup(stops) {
   const statePath = join(mkdtempSync(join(tmpdir(), 'slots-')), 'state.json');
@@ -60,4 +61,21 @@ test('/slots wins, loses and refuses bets the member cannot cover', async () => 
 
 test('the command definition is valid', () => {
   assert.equal(slotsCommand.toJSON().options[0].min_value, 1);
+});
+
+test('a decided spin always wins or never does', () => {
+  for (let i = 0; i < 500; i += 1) {
+    assert.ok(multiplier(spinFor(true, randomInt)) > 1);
+    assert.ok(multiplier(spinFor(false, randomInt)) <= 1);
+  }
+});
+
+test('/slots follows the win chance set for the member', async () => {
+  // The first number decides the round (won below 50), the rest are reel stops.
+  const { furPoints, play } = await setup([49, 0, 0, 0, 50, 0, 0, 0, 0, 5, 19]);
+  await furPoints.setWinChance('a', 50);
+  await play(10);
+  assert.equal(furPoints.balance('a'), 1000);
+  await play(10);
+  assert.equal(furPoints.balance('a'), 990, 'the jackpot is spun again');
 });
