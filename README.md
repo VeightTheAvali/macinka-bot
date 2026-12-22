@@ -65,6 +65,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/roulette` | Bets Fur Points on red or black, even or odd, a range, or a single number. | Everyone |
 | `/blackjack` | Plays a hand of blackjack for Fur Points with Hit, Stand and Double buttons. | Everyone |
 | `/crash` | Bets Fur Points on a climbing multiplier: cash out before it crashes, by button or automatically at the `auto` multiplier. | Everyone |
+| `/mines` | Bets Fur Points on a board of 20 tiles with 1 to 10 bombs. Every safe tile raises the payout; cash out before a bomb. | Everyone |
 | `/casino` | Shows the week's biggest win, biggest loss and unluckiest player, plus the slots jackpot. | Everyone |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |

@@ -38,6 +38,7 @@ import { createSlotsFeature } from './features/slots/index.js';
 import { createRouletteFeature } from './features/roulette/index.js';
 import { createBlackjackFeature } from './features/blackjack/index.js';
 import { createCrashFeature } from './features/crash/index.js';
+import { createMinesFeature } from './features/mines/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
@@ -124,6 +125,7 @@ const slots = createSlotsFeature(client, { furPoints, casino });
 const roulette = createRouletteFeature(client, { furPoints });
 const blackjack = createBlackjackFeature(client, { furPoints });
 const crash = createCrashFeature(client, { furPoints });
+const mines = createMinesFeature(client, { furPoints });
 const birthday = await createBirthdayFeature(client);
 const restrictedAccess = await createRestrictedAccessFeature(client);
 const sticky = await createStickyFeature(client);
@@ -167,6 +169,7 @@ const interactionHandlers = [
   blackjack.handleInteraction,
   casino.handleInteraction,
   crash.handleInteraction,
+  mines.handleInteraction,
   e621.handleInteraction,
   reactionRoles.handleInteraction,
 ];
@@ -296,6 +299,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void crash.initialize().catch(error => {
       console.error('Failed to initialize crash command:', error);
+    });
+    void mines.initialize().catch(error => {
+      console.error('Failed to initialize mines command:', error);
     });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);

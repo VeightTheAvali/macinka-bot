@@ -22,6 +22,7 @@ A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settl
 - **Roulette:** a European wheel with one zero. Colors, even or odd and halves pay ×2, dozens ×3, a single number ×36. About 97% is paid back over time.
 - **Blackjack:** the dealer stands on 17, blackjack pays 3:2 rounded down, and doubling is allowed on the first two cards. There is no splitting. Each member has one hand at a time, and a hand left alone for two minutes stands by itself.
 - **Crash:** the multiplier climbs from ×1 to at most ×100 and crashes at a random point. The chance to reach a multiplier is 97% divided by it (×2 is reached 48.5% of the time), so about 97% is paid back wherever the player stops.
+- **Mines:** 20 tiles with 1 to 10 bombs (3 by default). Each safe tile raises the multiplier to 97% divided by the chance of getting that far. At ×500 or with every safe tile open it cashes out by itself. A game left alone for two minutes cashes out, or returns the bet if no tile was opened.
 
 `/casino` shows the biggest win, the biggest loss and the longest losing streak (the unluckiest player) of this week or last week. Weeks start on Monday.
 
