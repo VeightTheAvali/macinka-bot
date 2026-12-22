@@ -9,6 +9,7 @@
 - Each member is rewarded once per puzzle: per Furdle day, per Wordle day, per Trivia question day. Set a reward to `0` to turn it off.
 - Wordle results are rewarded when the results post appears or is edited while the bot is running. Old posts read during the startup history scan are not rewarded.
 - `/furpoints balance` and `/furpoints leaderboard` show the points. Other features can give points with `furPoints.award(source, puzzleId, userId)` after adding the source to `FUR_POINT_REWARDS` in `lib/config.js`.
+- `/furpoints add` lets the server owner and anyone in `FUR_POINTS_MANAGER_IDS` (role or user IDs in `lib/config.js`) give a member 1 to 10,000 points. The message is public, so everyone sees who gave what.
 
 ## Betting
 

@@ -1,6 +1,6 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { fileURLToPath } from 'node:url';
-import { CHANNELS, FUR_POINT_REWARDS } from '../../lib/config.js';
+import { CHANNELS, FUR_POINT_REWARDS, FUR_POINTS_MANAGER_IDS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 
@@ -8,17 +8,25 @@ const STATE_PATH = fileURLToPath(new URL('../../.fur-points.json', import.meta.u
 // Reward records older than this are forgotten; puzzles that old can't be rewarded again anyway.
 const KEEP_AWARDS_MS = 60 * 86_400_000;
 export const FUR = '🐾';
+// Most points one /furpoints add can give, so a typo can't wreck the leaderboard.
+export const MAX_GIFT = 10_000;
 
 export const furPointsCommand = new SlashCommandBuilder()
   .setName('furpoints')
   .setDescription('Fur Points earned from Furdle, Wordle and Trivia')
   .addSubcommand(subcommand => subcommand.setName('balance').setDescription('Show Fur Points')
     .addUserOption(option => option.setName('member').setDescription('Whose points (default: yours)')))
-  .addSubcommand(subcommand => subcommand.setName('leaderboard').setDescription('Show the top Fur Point earners'));
+  .addSubcommand(subcommand => subcommand.setName('leaderboard').setDescription('Show the top Fur Point earners'))
+  .addSubcommand(subcommand => subcommand.setName('add').setDescription('Moderators: give Fur Points to a member')
+    .addUserOption(option => option.setName('member').setDescription('Who gets the points').setRequired(true))
+    .addIntegerOption(option => option.setName('points').setDescription('How many Fur Points to add')
+      .setRequired(true).setMinValue(1).setMaxValue(MAX_GIFT))
+    .addStringOption(option => option.setName('reason').setDescription('Why, shown in the message').setMaxLength(200)));
 
 export async function createFurPointsFeature(client, {
   statePath = STATE_PATH,
   rewards = FUR_POINT_REWARDS,
+  managerIds = FUR_POINTS_MANAGER_IDS,
   now = () => Date.now(),
 } = {}) {
   const saved = await readJsonState(statePath) || {};
@@ -64,6 +72,24 @@ export async function createFurPointsFeature(client, {
     return run;
   }
 
+  // Adds points given by a moderator and returns the new balance once it is saved.
+  function add(userId, amount) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) return Promise.reject(new Error('Fur Points to add must be a positive whole number.'));
+    const run = queue.then(async () => {
+      state.balances[userId] = balance(userId) + amount;
+      await save();
+      return balance(userId);
+    });
+    queue = run.catch(error => console.error('Failed to save Fur Points:', error));
+    return run;
+  }
+
+  function canManage(interaction) {
+    if (!interaction.inCachedGuild?.()) return false;
+    return interaction.user.id === interaction.guild.ownerId
+      || managerIds.some(id => id === interaction.user.id || interaction.member.roles.cache.has(id));
+  }
+
   // What a member can still bet: their balance minus stakes in unfinished games.
   function available(userId) {
     return balance(userId) - (held.get(userId) ?? 0);
@@ -101,8 +127,33 @@ export async function createFurPointsFeature(client, {
       .slice(0, limit);
   }
 
+  async function handleAdd(interaction) {
+    if (!canManage(interaction)) {
+      await interaction.reply({ content: 'Only moderators can give Fur Points.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    const user = interaction.options.getUser('member');
+    if (user.bot) {
+      await interaction.reply({ content: "Bots can't have Fur Points.", flags: MessageFlags.Ephemeral });
+      return;
+    }
+    const amount = interaction.options.getInteger('points');
+    const reason = interaction.options.getString('reason');
+    const total = await add(user.id, amount);
+    console.log(`Fur Points: ${interaction.user.id} gave ${amount} to ${user.id}.`);
+    await interaction.reply({
+      content: `${FUR} <@${interaction.user.id}> gave <@${user.id}> **${amount}** Fur Point${amount === 1 ? '' : 's'}. Balance: **${total}**.`
+        + (reason ? `\nReason: ${reason}` : ''),
+      allowedMentions: { users: [user.id] },
+    });
+  }
+
   async function handle(interaction) {
     const subcommand = interaction.options.getSubcommand();
+    if (subcommand === 'add') {
+      await handleAdd(interaction);
+      return;
+    }
     if (subcommand === 'balance') {
       const user = interaction.options.getUser('member') ?? interaction.user;
       const self = user.id === interaction.user.id;
@@ -128,5 +179,5 @@ export async function createFurPointsFeature(client, {
     void handle(interaction).catch(error => console.error('Failed to handle /furpoints:', error));
   }
 
-  return { initialize: registerCommands, handleInteraction, award, balance, available, hold, settle, flush, leaderboard };
+  return { initialize: registerCommands, handleInteraction, award, add, balance, available, hold, settle, flush, leaderboard };
 }

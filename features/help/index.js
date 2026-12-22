@@ -37,7 +37,7 @@ export function createHelpFeature(client) {
         { name: '/welcome preview', value: 'Admins: preview the welcome card posted when someone joins.' },
         { name: '/hangman start|guess|stop', value: 'Hangman in this channel with Czech or English words. Anyone can guess a letter or the whole word; accents do not matter.' },
         { name: '/trivia today|leaderboard', value: 'Answer the daily trivia question (one try a day) or see the top players.' },
-        { name: '/furpoints balance|leaderboard', value: 'Fur Points 🐾 for solving the Furdle, a Wordle or the daily Trivia question. Each puzzle pays once.' },
+        { name: '/furpoints balance|leaderboard|add', value: 'Fur Points 🐾 for solving the Furdle, a Wordle or the daily Trivia question. Each puzzle pays once. Moderators can give points with add.' },
         { name: '/slots, /roulette, /blackjack', value: 'Bet Fur Points 🐾 against the bot. Slots: matching symbols pay, three paws are the jackpot. Roulette: bet on a color, even or odd, a range or a single number. Blackjack: hit, stand or double against the dealer.' },
         { name: '/duel', value: 'Challenge someone to rock paper scissors or a coin flip, optionally betting goon points.' },
         { name: '/event create|list|edit|kick|cancel', value: 'Plan a hangout with limited spots. People join, leave or say maybe with buttons; a waitlist fills free spots and everyone going is pinged an hour before.' },

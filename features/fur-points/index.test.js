@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { solvedWordleResults } from '../wordle/index.js';
+import { FUR_POINTS_MANAGER_IDS } from '../../lib/config.js';
 import { createFurPointsFeature } from './index.js';
 
 const rewards = { furdle: 10, wordle: 5, trivia: 3 };
@@ -86,4 +87,40 @@ test('held stakes cannot be bet twice and settling pays, loses or returns them',
   assert.equal(feature.settle('a', 16, 0), 0);
   await feature.flush();
   assert.equal((await make()).balance('a'), 0);
+});
+
+test('/furpoints add works for the owner and manager roles or users, and nobody else', async () => {
+  const { feature, make } = await setup();
+  const run = async ({ userId = 'mod', roles = [], bot = false, reason = null } = {}) => {
+    let reply;
+    feature.handleInteraction({
+      isChatInputCommand: () => true,
+      inCachedGuild: () => true,
+      commandName: 'furpoints',
+      user: { id: userId },
+      guild: { ownerId: 'owner' },
+      member: { roles: { cache: new Map(roles.map(id => [id, {}])) } },
+      options: {
+        getSubcommand: () => 'add',
+        getUser: () => ({ id: 'a', bot }),
+        getInteger: () => 50,
+        getString: () => reason,
+      },
+      reply: async payload => { reply = payload; },
+    });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    await feature.flush();
+    return reply;
+  };
+
+  assert.equal((await run({ roles: ['other'] })).flags, 64);
+  assert.equal(feature.balance('a'), 0);
+  assert.ok(FUR_POINTS_MANAGER_IDS.includes('1580599617727500449'));
+  for (const id of FUR_POINTS_MANAGER_IDS) await run({ roles: [id] });
+  await run({ userId: '1580599617727500449' });
+  const reply = await run({ userId: 'owner', reason: 'won the event' });
+  assert.match(reply.content, /<@owner> gave <@a> \*\*50\*\* Fur Points\. Balance: \*\*200\*\*\.\nReason: won the event/);
+  assert.deepEqual(reply.allowedMentions, { users: ['a'] });
+  assert.equal((await run({ userId: 'owner', bot: true })).flags, 64);
+  assert.equal((await make()).balance('a'), 200, 'saved');
 });

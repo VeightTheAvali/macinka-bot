@@ -57,6 +57,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/trivia new` | Closes today's question and posts another. | Manage Messages |
 | `/furpoints balance` | Shows your or another member's Fur Points. | Everyone |
 | `/furpoints leaderboard` | Shows the top Fur Point earners. | Everyone |
+| `/furpoints add` | Gives a member Fur Points, with an optional reason. | Owner and `FUR_POINTS_MANAGER_IDS` |
 | `/slots` | Bets Fur Points on a slot machine spin. | Everyone |
 | `/roulette` | Bets Fur Points on red or black, even or odd, a range, or a single number. | Everyone |
 | `/blackjack` | Plays a hand of blackjack for Fur Points with Hit, Stand and Double buttons. | Everyone |
@@ -244,6 +245,7 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | `ROLE_IDS.restrictedAccess` | Existing role granted only after owner/moderator approval; keep it below the bot's highest role. |
 | `ROLE_IDS.nsfw` | Self-assigned NSFW role removed after inactivity; empty finds the role named `gooner`. |
 | `ROLE_IDS.restrictedAccessModerators` | Role allowed to approve or deny restricted-access requests. |
+| `FUR_POINTS_MANAGER_IDS` | Role or user IDs that can give points with `/furpoints add`; the server owner always can. |
 | `COMMANDS.restrictedAccess` | Slash-command name for requesting restricted access (default: `nsfw-irl`). |
 | `DEVELOPER_ROLE_NAME` | Role allowed to use the developer commands `/devstats`, `/usage`, `/status` and `/update` (default: `Developer`). |
 
