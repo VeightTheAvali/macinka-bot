@@ -46,6 +46,7 @@ import { createCoinflipFeature } from './features/coinflip/index.js';
 import { createRobFeature } from './features/rob/index.js';
 import { createDailyFeature } from './features/daily/index.js';
 import { createShopFeature } from './features/shop/index.js';
+import { createMemesFeature } from './features/memes/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
@@ -147,6 +148,7 @@ const e621 = createE621Feature(client);
 const event = await createEventFeature(client);
 const nsfwInactivity = await createNsfwInactivityFeature(client);
 const voiceChannels = await createVoiceChannelsFeature(client);
+const memes = await createMemesFeature(client);
 const reactionRoles = await createReactionRolesFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
@@ -192,6 +194,7 @@ const interactionHandlers = [
   daily.handleInteraction,
   shop.handleInteraction,
   e621.handleInteraction,
+  memes.handleInteraction,
   reactionRoles.handleInteraction,
 ];
 let shutdownMonitor;
@@ -345,6 +348,9 @@ client.once(Events.ClientReady, readyClient => {
     void shop.initialize().catch(error => {
       console.error('Failed to initialize shop command:', error);
     });
+    void memes.initialize().catch(error => {
+      console.error('Failed to initialize meme command:', error);
+    });
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);
     });
@@ -487,6 +493,7 @@ async function stopBot() {
       process.exitCode = 1;
     }
 
+    await memes.flush();
     await flushJsonState();
 
     client.destroy();

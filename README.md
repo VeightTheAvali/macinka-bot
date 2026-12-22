@@ -78,6 +78,11 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/shop title` | Buys a title shown on the Fur Points and casino leaderboards. | Everyone |
 | `/shop remove` | Removes your color or title. | Everyone; for other members, owner and `FUR_POINTS_MANAGER_IDS` |
 | `/casino` | Shows the week's biggest win, biggest loss and unluckiest player, plus the slots jackpot. | Everyone |
+| `/meme random` | Shows a random meme from the library. | Everyone |
+| `/meme show` | Shows a meme by name, with suggestions while typing. | Everyone |
+| `/meme add` | Saves a picture, GIF or video under a name. | Everyone |
+| `/meme top` | Shows the ten best rated memes. | Everyone |
+| `/meme remove` | Removes a meme from the library. | Whoever added it, or Manage Messages |
 | `/duel` | Challenges a member to a game, optionally for Goon points. | Everyone |
 | `/birthday set` | Saves your month, day, and optional IANA timezone; no birth year is stored. | Everyone |
 | `/birthday remove` | Removes your saved birthday. | Everyone |
@@ -121,6 +126,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 - **Events:** `/event` posts have Join, Maybe and Leave buttons with a waitlist once full, and everyone going is pinged an hour before.
 - **Temporary voice channels:** Joining the create channel gives a member their own voice channel, which only they can change with `/voice` and which is deleted when empty.
 - **Fur Points:** Solving the Furdle, a Wordle or the daily Trivia question pays Fur Points once per member and puzzle ([details](./features/fur-points/README.md)).
+- **Meme votes:** Every posted meme has upvote and downvote buttons. Each member has one vote per meme; pressing the same arrow again takes it back.
 - **Reminders:** Deliver scheduled one-off or repeating reminders, including reminders that came due while the bot was offline.
 - **Server activity:** Count messages by member, hour, weekday, and channel.
 - **Status and alerts:** Keep the bot status at the bottom of its channel; send errors and RAM reports to the admin-alert channel.
@@ -169,6 +175,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
    # FUR_SHOP_NICKNAME=300
    # FUR_SHOP_TITLE=200
    # FUR_POINTS_JACKPOT_PERCENT=5
+   # MEME_LIBRARY_MAX_MB=2048
    # E621_BLACKLIST=
    # GITHUB_TOKEN=
    # GITHUB_REPO=VeightTheAvali/macinka-bot
@@ -234,6 +241,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `FUR_SHOP_NICKNAME` | `300` | Price of changing a friend's nickname. |
 | `FUR_SHOP_TITLE` | `200` | Price of a leaderboard title. |
 | `FUR_POINTS_JACKPOT_PERCENT` | `5` | Percent of every bet lost against the bot that goes into the slots jackpot. |
+| `MEME_LIBRARY_MAX_MB` | `2048` | Most disk space the `/meme` library can take; adding stops when it is full. |
 | `GITHUB_TOKEN` | Unset | Enables GitHub update checks; needs repository read access. `/update` also uses it to pull when git on the host has no saved GitHub login. |
 | `GITHUB_REPO` | `VeightTheAvali/macinka-bot` | Repository whose pushes are announced. |
 | `GITHUB_WEBHOOK_SECRET` | Unset | Secret used to verify GitHub webhook signatures; required with `GITHUB_TOKEN`. |
@@ -337,6 +345,8 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.weather-message.json` | Weather message ID and date for hourly updates. |
 | `.wordle-stats-cache.json` | Cached Wordle results and scan position. |
 | `.wordle-stats-state.json` | Wordle statistics board channel and message IDs. |
+
+Memes are the exception: `/meme` keeps the files, and `library.json` with their names, authors and votes, in the `memes/` folder on the bot's computer. Git ignores the folder, so `/update` leaves it alone. Copy it when moving the bot to another computer, or to back the memes up.
 
 Static content and local settings remain in feature folders: for example, `features/weather/cities.json`, `features/twitter/accounts.json`, `features/trivia/questions.json`, and the cookie, counting, and Hangman data files. These are bundled with the code and are not mutable runtime state.
 
