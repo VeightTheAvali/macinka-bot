@@ -68,6 +68,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/mines` | Bets Fur Points on a board of 20 tiles with 1 to 10 bombs. Every safe tile raises the payout; cash out before a bomb. | Everyone |
 | `/higherlower` | Bets Fur Points on whether the next card is higher or lower; go on for more or walk away. | Everyone |
 | `/race` | Starts a race between five animals in the channel. Everyone has 30 seconds to bet, by command or button, then the race plays out in chat. | Everyone |
+| `/pawlympus` | Bets Fur Points on a tumbling slot where 8 matching symbols anywhere pay, with multiplier orbs and free spins. The `ante` mode doubles the chance of free spins, `buy` starts them right away. | Everyone |
 | `/pot` | Throws Fur Points into a shared pot, open for a minute. One member wins it all, with better odds for more points. | Everyone |
 | `/coinflip` | Challenges a member, or anyone, to a coinflip for Fur Points. The winner takes both bets. | Everyone |
 | `/rob` | Tries to steal some of a member's Fur Points. Getting caught costs a fine, paid to them. | Everyone |
@@ -237,7 +238,7 @@ For GitHub push notifications, set `GITHUB_TOKEN` and `GITHUB_WEBHOOK_SECRET`, t
 | `FUR_POINTS_WORDLE` | `5` | Fur Points for a solved Wordle result. |
 | `FUR_POINTS_TRIVIA` | `5` | Fur Points for a correct daily Trivia answer. |
 | `FUR_POINTS_DAILY` | `10` | Fur Points for `/daily` on the first day of a streak; `0` turns it off. |
-| `FUR_POINTS_MAX_BET` | `1000` | Most Fur Points one bet can be (doubling in blackjack can go over it). |
+| `FUR_POINTS_MAX_BET` | `1000` | Most Fur Points one bet can be (doubling in blackjack and the ante in `/pawlympus` can go over it). |
 | `FUR_SHOP_COLOR` | `500` | Price of a name color in `/shop`. |
 | `FUR_SHOP_NICKNAME` | `300` | Price of changing a friend's nickname. |
 | `FUR_SHOP_TITLE` | `200` | Price of a leaderboard title. |

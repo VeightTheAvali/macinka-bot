@@ -41,6 +41,7 @@ import { createCrashFeature } from './features/crash/index.js';
 import { createMinesFeature } from './features/mines/index.js';
 import { createHigherLowerFeature } from './features/higherlower/index.js';
 import { createRaceFeature } from './features/race/index.js';
+import { createPawlympusFeature } from './features/pawlympus/index.js';
 import { createPotFeature } from './features/pot/index.js';
 import { createCoinflipFeature } from './features/coinflip/index.js';
 import { createRobFeature } from './features/rob/index.js';
@@ -136,6 +137,7 @@ const crash = createCrashFeature(client, { furPoints });
 const mines = createMinesFeature(client, { furPoints });
 const higherLower = createHigherLowerFeature(client, { furPoints });
 const race = createRaceFeature(client, { furPoints });
+const pawlympus = createPawlympusFeature(client, { furPoints });
 const pot = createPotFeature(client, { furPoints });
 const coinflip = createCoinflipFeature(client, { furPoints });
 const rob = await createRobFeature(client, { furPoints });
@@ -188,6 +190,7 @@ const interactionHandlers = [
   mines.handleInteraction,
   higherLower.handleInteraction,
   race.handleInteraction,
+  pawlympus.handleInteraction,
   pot.handleInteraction,
   coinflip.handleInteraction,
   rob.handleInteraction,
@@ -332,6 +335,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void race.initialize().catch(error => {
       console.error('Failed to initialize race command:', error);
+    });
+    void pawlympus.initialize().catch(error => {
+      console.error('Failed to initialize Pawlympus command:', error);
     });
     void pot.initialize().catch(error => {
       console.error('Failed to initialize pot command:', error);

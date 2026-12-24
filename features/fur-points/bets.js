@@ -29,7 +29,7 @@ export async function takeBet(interaction, furPoints, bet = interaction.options.
 
 // "You won 20 Fur Points. Balance: 35 🐾"
 export function resultText(stake, payout, balance) {
-  let outcome = `You lost ${points(stake)}.`;
+  let outcome = `You lost ${points(stake - payout)}.`;
   if (payout > stake) outcome = `You won ${points(payout - stake)}!`;
   else if (payout === stake) outcome = 'You got your bet back.';
   return `${outcome} Balance: **${balance}** ${FUR}`;

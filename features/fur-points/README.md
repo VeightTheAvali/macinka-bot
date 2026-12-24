@@ -26,12 +26,18 @@ A game calls `furPoints.hold(userId, stake)` when it starts and `furPoints.settl
 - **Mines:** 20 tiles with 1 to 10 bombs (3 by default). Each safe tile raises the multiplier to 97% divided by the chance of getting that far. At ×500 or with every safe tile open it cashes out by itself. A game left alone for two minutes cashes out, or returns the bet if no tile was opened.
 - **Higher or lower:** each right guess multiplies the payout by 97% of its fair odds, shown on the button, so safe guesses pay little. Aces are high and the same card loses. It ends by itself at ×500, and a game left alone for two minutes walks away with what it has.
 - **Race:** one race per channel, with 30 seconds to bet. 🦊 wins 30% of races and pays ×3.2, 🐺 25% ×3.8, 🐰 20% ×4.8, 🦝 15% ×6.4 and 🐲 10% ×9.5, so about 95 to 96% is paid back. Everyone bets against the bot, one bet each per race.
+- **Pawlympus:** a 6 by 5 slot where 8 or more of a symbol anywhere pay ×0.25 to ×50. Winning symbols vanish and new ones fall in until nothing pays, then all ⚡ orbs on the grid are added up and multiply the win. 4 or more 🐺 pay ×3, ×5 or ×100 and start 15 free spins, where the orbs of winning spins add up to a total multiplier that never resets; 3 or more 🐺 add 5 spins. A round pays at most ×5000. About 96.5% of the cost is paid back over time in every mode:
+  - `normal` costs the bet.
+  - `ante` costs 25% more for about double the chance of free spins. The bet has to be a multiple of 4, so the cost is a whole number. The cost can go over `FUR_POINTS_MAX_BET`.
+  - `buy` costs 100 times the bet and always starts free spins. The cost has to fit in `FUR_POINTS_MAX_BET`, so by default the bet can be at most 10.
+
+  Wins are worked out from the bet, not the cost, and a leftover fraction of a point is paid as a whole point with that chance. The whole round is settled before the first spin is shown. Symbols, odds and payouts are in `features/pawlympus/machine.js`.
 
 ### Changing the win chance
 
 `/furpoints chance set percent:<0-100> [member]` sets how often a round is won in `/slots`, `/roulette` and `/blackjack`, for one member or for everyone. A member's own chance beats the one for everyone. `reset` goes back to normal and `show` lists the changes. The server owner, members with the Administrator permission and anyone in `WIN_CHANCE_MANAGER_IDS` (`lib/config.js`) can use it.
 
-- The other games always use their normal odds, because the player picks when to stop or shares the round with others.
+- The other games always use their normal odds, because the player picks when to stop or shares the round with others. `/pawlympus` does too, because its wins come from many tumbles and free spins.
 - A win is a round that pays more than the bet. Rounds that aren't won lose the bet or give it back.
 - Payouts stay the same, so the chance applies to a ×36 roulette number just as it does to red. High chances create a lot of points.
 - In blackjack the result is decided at the deal. A member meant to win can't go over 21 (unless every card left would do it), and the dealer's hidden cards make the result come true.

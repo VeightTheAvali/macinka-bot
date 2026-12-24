@@ -8,7 +8,7 @@ import { points } from '../fur-points/bets.js';
 
 const STATE_PATH = fileURLToPath(new URL('../../.casino.json', import.meta.url));
 // Games against the bot. In the others the points go to another member, so there is no cut.
-const HOUSE_GAMES = new Set(['slots', 'roulette', 'blackjack', 'crash', 'mines', 'higherlower', 'race']);
+const HOUSE_GAMES = new Set(['slots', 'roulette', 'blackjack', 'crash', 'mines', 'higherlower', 'race', 'pawlympus']);
 // The jackpot never starts below this many points.
 const JACKPOT_SEED = 100;
 // Bets this big win the whole jackpot. Smaller ones win a share, so betting 1 point over and over isn't the best way to get it.
@@ -18,7 +18,7 @@ export const FULL_JACKPOT_BET = Math.min(100, FUR_POINTS_MAX_BET);
 const MIN_UNLUCKY_STREAK = 3;
 const GAME_NAMES = {
   slots: 'slots', roulette: 'roulette', blackjack: 'blackjack', crash: 'crash', mines: 'mines',
-  higherlower: 'higher or lower', race: 'the race', pot: 'the pot', coinflip: 'a coinflip',
+  higherlower: 'higher or lower', race: 'the race', pawlympus: 'Pawlympus', pot: 'the pot', coinflip: 'a coinflip',
 };
 
 export const casinoCommand = new SlashCommandBuilder()
