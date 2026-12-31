@@ -42,6 +42,7 @@ import { createMinesFeature } from './features/mines/index.js';
 import { createHigherLowerFeature } from './features/higherlower/index.js';
 import { createRaceFeature } from './features/race/index.js';
 import { createPawlympusFeature } from './features/pawlympus/index.js';
+import { createZeusWildPawFeature } from './features/zeus-wild-paw/index.js';
 import { createPotFeature } from './features/pot/index.js';
 import { createCoinflipFeature } from './features/coinflip/index.js';
 import { createRobFeature } from './features/rob/index.js';
@@ -139,6 +140,7 @@ const mines = createMinesFeature(client, { furPoints });
 const higherLower = createHigherLowerFeature(client, { furPoints });
 const race = createRaceFeature(client, { furPoints });
 const pawlympus = createPawlympusFeature(client, { furPoints });
+const zeusWildPaw = await createZeusWildPawFeature(client, { furPoints });
 const pot = createPotFeature(client, { furPoints });
 const coinflip = createCoinflipFeature(client, { furPoints });
 const rob = await createRobFeature(client, { furPoints });
@@ -193,6 +195,7 @@ const interactionHandlers = [
   higherLower.handleInteraction,
   race.handleInteraction,
   pawlympus.handleInteraction,
+  zeusWildPaw.handleInteraction,
   pot.handleInteraction,
   coinflip.handleInteraction,
   rob.handleInteraction,
@@ -341,6 +344,9 @@ client.once(Events.ClientReady, readyClient => {
     });
     void pawlympus.initialize().catch(error => {
       console.error('Failed to initialize Pawlympus command:', error);
+    });
+    void zeusWildPaw.initialize().catch(error => {
+      console.error('Failed to initialize Zeus Wild Paw command:', error);
     });
     void pot.initialize().catch(error => {
       console.error('Failed to initialize pot command:', error);
@@ -510,6 +516,7 @@ async function stopBot() {
       process.exitCode = 1;
     }
 
+    await zeusWildPaw.flush();
     await memes.flush();
     await flushJsonState();
 
