@@ -49,6 +49,7 @@ import { createDailyFeature } from './features/daily/index.js';
 import { createShopFeature } from './features/shop/index.js';
 import { createMemesFeature } from './features/memes/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
+import { createAutoReactFeature } from './features/auto-react/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
@@ -152,6 +153,7 @@ const nsfwInactivity = await createNsfwInactivityFeature(client);
 const voiceChannels = await createVoiceChannelsFeature(client);
 const memes = await createMemesFeature(client);
 const reactionRoles = await createReactionRolesFeature(client);
+const autoReact = await createAutoReactFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   commandUsage.handleInteraction,
@@ -199,6 +201,7 @@ const interactionHandlers = [
   e621.handleInteraction,
   memes.handleInteraction,
   reactionRoles.handleInteraction,
+  autoReact.handleInteraction,
 ];
 let shutdownMonitor;
 let shutdownPromise;
@@ -360,6 +363,9 @@ client.once(Events.ClientReady, readyClient => {
     void reactionRoles.initialize().catch(error => {
       console.error('Failed to initialize role menu command:', error);
     });
+    void autoReact.initialize().catch(error => {
+      console.error('Failed to initialize auto-react command:', error);
+    });
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore().catch(error => {
@@ -389,6 +395,11 @@ client.on(Events.MessageCreate, furdle.handleMessageCreate);
 client.on(Events.MessageCreate, message => {
   void sticky.handleMessageCreate(message).catch(error => {
     console.error('Failed to refresh a sticky message:', error);
+  });
+});
+client.on(Events.MessageCreate, message => {
+  void autoReact.handleMessageCreate(message).catch(error => {
+    console.error('Failed to auto-react to a message:', error);
   });
 });
 client.on(Events.MessageCreate, message => {
