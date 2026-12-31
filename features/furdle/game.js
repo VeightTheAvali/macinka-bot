@@ -16,6 +16,35 @@ export function normalizeName(text) {
     .replace(/[^A-Z0-9]/g, '');
 }
 
+// Splits a display name into its normalized alphanumeric parts (e.g. "Darren Bridges" -> ["DARREN", "BRIDGES"]).
+export function nameParts(displayName) {
+  return String(displayName)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean);
+}
+
+// Returns the lengths of each part of a display name, e.g. "Akira Gold" -> [5, 4].
+export function namePartLengths(displayName) {
+  const parts = nameParts(displayName);
+  return parts.length ? parts.map(part => part.length) : [normalizeName(displayName).length];
+}
+
+// Returns a short structure label for multi-part names (e.g. "5 + 4"), or null for single-word names.
+export function formatWordStructure(displayName) {
+  const lengths = namePartLengths(displayName);
+  return lengths.length > 1 ? lengths.join(' + ') : null;
+}
+
+// Bonus Fur Points awarded on top of the base Furdle reward for faster solves.
+export function solveBonus(guessCount) {
+  if (guessCount <= 2) return 5;
+  if (guessCount <= 4) return 2;
+  return 0;
+}
+
 // Returns an error message, or null when the name can be used.
 export function validateName(raw) {
   if (typeof raw !== 'string') return 'not text';
@@ -53,6 +82,17 @@ export function mergeNames(existing, incoming) {
     added.push(name);
   }
   return { names, added, duplicates, invalid };
+}
+
+// Removes a name from the list (matching by normalized form).
+export function removeName(existing, target) {
+  const key = normalizeName(target);
+  if (!key) return { names: [...existing], removed: null };
+  const index = existing.findIndex(name => normalizeName(name) === key);
+  if (index === -1) return { names: [...existing], removed: null };
+  const removed = existing[index];
+  const names = existing.filter((_, i) => i !== index);
+  return { names, removed };
 }
 
 // Splits pasted text or a .txt file into names: one per line, or separated by commas.
@@ -130,20 +170,40 @@ export function applyGuess(game, guess) {
 
 const SQUARES = { correct: '🟩', present: '🟨', absent: '⬛' };
 
-export function scoreToSquares(score) {
-  return score.map(cell => SQUARES[cell]).join('');
+function splitByPartLengths(items, lengths) {
+  if (lengths.length <= 1) return [items];
+  const groups = [];
+  let offset = 0;
+  for (const length of lengths) {
+    groups.push(items.slice(offset, offset + length));
+    offset += length;
+  }
+  return groups;
+}
+
+export function scoreToSquares(score, partLengths = [score.length]) {
+  const squares = score.map(cell => SQUARES[cell]);
+  return splitByPartLengths(squares, partLengths).map(group => group.join('')).join(' ');
 }
 
 export function renderBoard(game) {
-  const rows = game.guesses.map(({ word, score }) => `${scoreToSquares(score)}  \`${word.split('').join(' ')}\``);
-  const emptyRow = '⬜'.repeat(game.answer.length);
+  const partLengths = namePartLengths(game.displayName ?? game.answer);
+  const rows = game.guesses.map(({ word, score }) => {
+    const letters = splitByPartLengths(word.split(''), partLengths).map(group => group.join(' ')).join('  ');
+    return `${scoreToSquares(score, partLengths)}  \`${letters}\``;
+  });
+  const emptyRow = partLengths.map(length => '⬜'.repeat(length)).join(' ');
   for (let i = game.guesses.length; i < MAX_GUESSES; i += 1) rows.push(emptyRow);
   return rows.join('\n');
 }
 
-export function shareText(game) {
+export function shareText(game, { dayNumber, summary } = {}) {
   const tries = game.status === 'won' ? game.guesses.length : 'X';
-  return [`Furdle ${tries}/${MAX_GUESSES}`, ...game.guesses.map(({ score }) => scoreToSquares(score))].join('\n');
+  const partLengths = namePartLengths(game.displayName ?? game.answer);
+  const heading = dayNumber ? `Furdle #${dayNumber} ${tries}/${MAX_GUESSES}` : `Furdle ${tries}/${MAX_GUESSES}`;
+  const lines = [heading, ...game.guesses.map(({ score }) => scoreToSquares(score, partLengths))];
+  if (summary) lines.push(summary);
+  return lines.join('\n');
 }
 
 const RANK = { absent: 1, present: 2, correct: 3 };

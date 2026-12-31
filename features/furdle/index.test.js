@@ -75,12 +75,13 @@ function dispatchFurdle(feature, {
   isDeveloperRole = false,
   names,
   snapshotId,
+  member = null,
 } = {}) {
   return new Promise(resolve => {
     feature.handleInteraction({
       isChatInputCommand: () => true,
       commandName: 'furdle',
-      user: { id: userId, tag: `${userId}#0` },
+      user: { id: userId, tag: `${userId}#0`, username: userId },
       memberPermissions: { has: () => canManage },
       inCachedGuild: () => true,
       member: {
@@ -93,6 +94,7 @@ function dispatchFurdle(feature, {
         getSubcommandGroup: () => group,
         getString: () => names,
         getInteger: () => snapshotId,
+        getUser: () => member,
       },
       reply: async payload => resolve(payload),
     });
@@ -180,30 +182,95 @@ test('a finished game cannot be replayed the same day', async () => {
   assert.match(guess.content, /already finished/);
 });
 
-test('solving the Furdle earns Fur Points', async () => {
+test('solving the Furdle earns performance-based Fur Points and posts daily summary', async () => {
   const namesPath = join(mkdtempSync(join(tmpdir(), 'furdle-')), 'names.json');
   writeFileSync(namesPath, JSON.stringify(['Roxy']));
   const awards = [];
+  let clock = Date.parse('2026-12-17T10:00:00.000Z');
   const feature = await createFurdleFeature({ user: { id: 'bot' } }, {
     namesPath,
     snapshotsPath: join(dirname(namesPath), 'snapshots.json'),
     dailyPath: join(dirname(namesPath), 'daily.json'),
     getDate: () => '2026-12-17',
-    furPoints: { award: async (...args) => (awards.push(args), 10) },
+    now: () => new Date(clock),
+    furPoints: { award: async (...args) => (awards.push(args), 10 + (args[3] ?? 0)) },
   });
   const replies = [];
-  const run = (subcommand, name) => feature.handleInteraction({
+  const run = (userId, subcommand, name) => feature.handleInteraction({
     isChatInputCommand: () => true,
     commandName: 'furdle',
-    user: { id: 'player', tag: 'player#0' },
+    user: { id: userId, tag: `${userId}#0` },
     options: { getSubcommand: () => subcommand, getSubcommandGroup: () => null, getString: () => name },
     reply: async payload => replies.push(payload),
     followUp: async payload => replies.push(payload),
   });
-  await run('start');
-  await run('guess', 'Roxy');
-  assert.deepEqual(awards, [['furdle', '2026-12-17', 'player']]);
-  assert.ok(JSON.stringify(replies[1].embeds[0].data).includes('+10 Fur Points'));
+  await run('player1', 'start');
+  clock += 20_000;
+  await run('player1', 'guess', 'Roxy');
+  assert.deepEqual(awards[0], ['furdle', '2026-12-17', 'player1', 5]);
+  assert.match(replies[1].embeds[0].data.footer.text, /\+15 Fur Points 🐾 \(includes \+5 fast-solve bonus\)/);
+  assert.match(replies[2].content, /Furdle #1 1\/6/);
+  assert.match(replies[2].content, /First to solve today!/);
+
+  await run('player2', 'start');
+  clock += 8_000;
+  await run('player2', 'guess', 'AAAA');
+  await run('player2', 'guess', 'BBBB');
+  await run('player2', 'guess', 'Roxy');
+  assert.deepEqual(awards[1], ['furdle', '2026-12-17', 'player2', 2]);
+  assert.match(replies.at(-1).content, /2 solved today · fastest: <@player2> \(8s\)/);
+});
+
+test('/furdle start shows word structure for multi-part names', async () => {
+  const { feature } = await setup(['Akira Gold']);
+  const reply = await play(feature, '1', 'start');
+  assert.equal(reply.embeds[0].data.title, 'Furdle #1 - 9 letters (5 + 4)');
+  assert.ok(reply.embeds[0].data.description.startsWith('⬜⬜⬜⬜⬜ ⬜⬜⬜⬜\n'));
+});
+
+test('/furdle stats and /furdle leaderboard display player statistics', async () => {
+  const { feature } = await setup(['Roxy']);
+  const empty = await dispatchFurdle(feature, { subcommand: 'stats', userId: 'player1' });
+  assert.equal(empty.flags, 64);
+  assert.match(empty.content, /not finished a Furdle yet/);
+
+  await play(feature, 'player1', 'start');
+  await play(feature, 'player1', 'guess', 'Roxy');
+
+  const statsReply = await dispatchFurdle(feature, { subcommand: 'stats', userId: 'player1' });
+  assert.match(statsReply.embeds[0].data.title, /Furdle stats/);
+  const fieldMap = Object.fromEntries(statsReply.embeds[0].data.fields.map(field => [field.name, field.value]));
+  assert.equal(fieldMap.Played, '**1**');
+  assert.equal(fieldMap['Win rate'], '**100%** (1/1)');
+  assert.equal(fieldMap['Current streak'], '**1** 🔥');
+
+  const boardReply = await dispatchFurdle(feature, { subcommand: 'leaderboard', userId: 'player1' });
+  assert.match(boardReply.embeds[0].data.description, /🥇 <@player1> — \*\*1\*\* win \(100%/);
+});
+
+test('/furdle remove lets moderators/developers remove a name and snapshots before removal', async () => {
+  const { feature, namesPath, snapshotsPath } = await setup(['Roxy', 'Akira Gold']);
+
+  const denied = await dispatchFurdle(feature, { subcommand: 'remove', names: 'Roxy', canManage: false, isDeveloperRole: false });
+  assert.equal(denied.flags, 64);
+  assert.match(denied.content, /Manage Messages permission or the Developer role/);
+
+  const missing = await dispatchFurdle(feature, { subcommand: 'remove', names: 'Nobody', canManage: false, isDeveloperRole: true });
+  assert.match(missing.content, /was not found/);
+
+  const removed = await dispatchFurdle(feature, { subcommand: 'remove', names: 'akira gold', canManage: false, isDeveloperRole: true });
+  assert.equal(removed.flags, 64);
+  assert.match(removed.content, /Removed \*\*Akira Gold\*\*/);
+  assert.deepEqual(JSON.parse(readFileSync(namesPath, 'utf8')), ['Roxy']);
+
+  const history = JSON.parse(readFileSync(snapshotsPath, 'utf8'));
+  assert.equal(history.snapshots.at(-1).action, 'remove');
+  assert.deepEqual(history.snapshots.at(-1).removedNames, ['Akira Gold']);
+  assert.deepEqual(history.snapshots.at(-1).names, ['Roxy', 'Akira Gold']);
+
+  const lastBlocked = await dispatchFurdle(feature, { subcommand: 'remove', names: 'Roxy', canManage: true });
+  assert.match(lastBlocked.content, /last remaining/);
+  assert.deepEqual(JSON.parse(readFileSync(namesPath, 'utf8')), ['Roxy']);
 });
 
 test('/furdle names lists sorted names only for moderators and developers', async () => {

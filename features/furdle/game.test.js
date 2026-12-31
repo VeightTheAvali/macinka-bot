@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  applyGuess, createGame, letterStatuses, loadNames, mergeNames, normalizeName, parseNameList, renderKeyboard,
-  scoreGuess, shareText, validateGuess, validateName,
+  applyGuess, createGame, formatWordStructure, letterStatuses, loadNames, mergeNames, namePartLengths,
+  normalizeName, parseNameList, removeName, renderBoard, renderKeyboard, scoreGuess, shareText, solveBonus,
+  validateGuess, validateName,
 } from './game.js';
 
 test('scores exact, present and absent letters', () => {
@@ -96,4 +97,43 @@ test('merging skips duplicates ignoring case, spaces and symbols', () => {
 
 test('parses names from lines or commas', () => {
   assert.deepEqual(parseNameList('\uFEFFRexy\r\nAkira Gold\n\n  Nova , Zip\n'), ['Rexy', 'Akira Gold', 'Nova', 'Zip']);
+});
+
+test('shows word structure on the board and share text for multi-part names', () => {
+  assert.deepEqual(namePartLengths('Darren Bridges'), [6, 7]);
+  assert.deepEqual(namePartLengths('Mikey/Finn'), [5, 4]);
+  assert.deepEqual(namePartLengths('Nyx_Bikerfox'), [3, 8]);
+  assert.equal(formatWordStructure('Roxy'), null);
+  assert.equal(formatWordStructure('Akira Gold'), '5 + 4');
+
+  const game = createGame('Akira Gold');
+  const emptyBoard = renderBoard(game).split('\n')[0];
+  assert.equal(emptyBoard, '⬜⬜⬜⬜⬜ ⬜⬜⬜⬜');
+
+  applyGuess(game, 'akira gold');
+  const firstRow = renderBoard(game).split('\n')[0];
+  assert.equal(firstRow, '🟩🟩🟩🟩🟩 🟩🟩🟩🟩  `A K I R A  G O L D`');
+  assert.equal(
+    shareText(game, { dayNumber: 7, summary: 'First to solve today! 🎉' }),
+    'Furdle #7 1/6\n🟩🟩🟩🟩🟩 🟩🟩🟩🟩\nFirst to solve today! 🎉',
+  );
+});
+
+test('computes performance bonus by guess count', () => {
+  assert.equal(solveBonus(1), 5);
+  assert.equal(solveBonus(2), 5);
+  assert.equal(solveBonus(3), 2);
+  assert.equal(solveBonus(4), 2);
+  assert.equal(solveBonus(5), 0);
+  assert.equal(solveBonus(6), 0);
+});
+
+test('removes a name matching by normalized form', () => {
+  const result = removeName(['Roxy', 'Akira Gold', 'Zip'], 'akira   gold');
+  assert.equal(result.removed, 'Akira Gold');
+  assert.deepEqual(result.names, ['Roxy', 'Zip']);
+
+  const missing = removeName(['Roxy'], 'Nobody');
+  assert.equal(missing.removed, null);
+  assert.deepEqual(missing.names, ['Roxy']);
 });
