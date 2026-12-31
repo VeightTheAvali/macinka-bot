@@ -232,6 +232,30 @@ export async function createGoonFeature(client, {
       .sort(([userIdA, countA], [userIdB, countB]) => countB - countA || userIdA.localeCompare(userIdB));
   }
 
+  async function fetchGuildMembers(guild) {
+    if (guild.memberCount > 0 && guild.members?.cache?.size >= guild.memberCount) {
+      return guild.members.cache;
+    }
+    try {
+      return await guild.members.fetch();
+    } catch (error) {
+      const retrySeconds = error?.data?.retry_after;
+      if (error?.name === 'GatewayRateLimitError' && Number.isFinite(retrySeconds)) {
+        const delayMs = Math.ceil(retrySeconds * 1000) + 250;
+        console.warn(`Goon role sync rate-limited (opcode 8); retrying in ${Math.ceil(retrySeconds)}s.`);
+        await new Promise(resolve => {
+          const timer = setTimeout(resolve, delayMs);
+          timer.unref?.();
+        });
+        if (guild.memberCount > 0 && guild.members?.cache?.size >= guild.memberCount) {
+          return guild.members.cache;
+        }
+        return guild.members.fetch();
+      }
+      throw error;
+    }
+  }
+
   async function synchronizeTopGoonerRole(guild) {
     if (!guild) throw new Error('The top gooner role can only be synchronized in a server.');
 
@@ -240,8 +264,9 @@ export async function createGoonFeature(client, {
 
     const leaderId = getSortedCounts()[0]?.[0] ?? null;
     if (leaderId && role.members?.has(leaderId) && role.members.size === 1) return;
+    if (!leaderId && role.members?.size === 0 && guild.memberCount > 0 && guild.members?.cache?.size >= guild.memberCount) return;
 
-    const members = await guild.members.fetch();
+    const members = await fetchGuildMembers(guild);
     const currentHolders = [...members.values()].filter(member => member.roles.cache.has(role.id));
 
     for (const member of currentHolders) {
@@ -343,10 +368,15 @@ export async function createGoonFeature(client, {
 
   async function registerCommands() {
     const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Goon command registration');
-    await ensureCurrentSeason(channel.guild);
     await channel.guild.commands.create(goonCommand.toJSON());
     await channel.guild.commands.create(leaderboardCommand.toJSON());
-    await queueTopGoonerRoleSync(channel.guild);
+    const resetOccurred = await ensureCurrentSeason(channel.guild);
+    if (!resetOccurred) {
+      // Run in the background so a Gateway opcode 8 rate limit does not block bulk command registration.
+      void queueTopGoonerRoleSync(channel.guild).catch(error => {
+        console.error('Failed to synchronize the top gooner role on startup:', error);
+      });
+    }
   }
 
   async function checkSchedule() {
