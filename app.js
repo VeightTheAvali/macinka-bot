@@ -52,6 +52,8 @@ import { createMemesFeature } from './features/memes/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { createAutoReactFeature } from './features/auto-react/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
+import { createBulkCommandRegistrar } from './lib/bulk-commands.js';
+import { getTextChannel } from './lib/discord-channels.js';
 import { flushJsonState, initializeJsonStateStore } from './lib/json-state.js';
 import { createAdminAlerts } from './lib/admin-alerts.js';
 import { createHealthServer } from './lib/health-server.js';
@@ -241,137 +243,68 @@ client.once(Events.ClientReady, readyClient => {
     await botStatus.initialize().catch(error => {
       console.error('Failed to initialize bot status message:', error);
     });
-    void wordle.initialize();
-    void goon.initialize().catch(error => {
-      console.error('Failed to initialize goon feature:', error);
+    const commandChannel = await getTextChannel(client, CHANNELS.wordleOutput, 'Slash command registration').catch(error => {
+      console.error('Failed to fetch guild for bulk command registration:', error);
+      return null;
     });
-    void help.initialize().catch(error => {
-      console.error('Failed to initialize help command:', error);
-    });
-    void commandUsage.initialize().catch(error => {
-      console.error('Failed to initialize usage command:', error);
-    });
-    void devStatus.initialize().catch(error => {
-      console.error('Failed to initialize status command:', error);
-    });
+    const bulkCommands = commandChannel ? createBulkCommandRegistrar(commandChannel.guild) : null;
+    const wordleInit = wordle.initialize();
     devStatus.start();
-    void selfUpdate.initialize().catch(error => {
-      console.error('Failed to initialize update command:', error);
-    });
-    void furdle.initialize().catch(error => {
-      console.error('Failed to initialize furdle command:', error);
-    });
-    void convert.initialize().catch(error => {
-      console.error('Failed to initialize convert command:', error);
-    });
-    void cookie.initialize().catch(error => {
-      console.error('Failed to initialize cookie command:', error);
-    });
-    void currency.initialize().catch(error => {
-      console.error('Failed to initialize currency command:', error);
-    });
-    void reminders.initialize().catch(error => {
-      console.error('Failed to initialize remind command:', error);
-    });
-    void moderation.initialize().catch(error => {
-      console.error('Failed to initialize moderation commands:', error);
-    });
-    void stats.initialize().catch(error => {
-      console.error('Failed to initialize stats command:', error);
-    });
-    void counting.initialize().catch(error => {
-      console.error('Failed to initialize counting command:', error);
-    });
-    void welcome.initialize().catch(error => {
-      console.error('Failed to initialize welcome command:', error);
-    });
-    void hangman.initialize().catch(error => {
-      console.error('Failed to initialize hangman command:', error);
-    });
-    void trivia.initialize().catch(error => {
-      console.error('Failed to initialize trivia command:', error);
-    });
-    void duel.initialize().catch(error => {
-      console.error('Failed to initialize duel command:', error);
-    });
-    void birthday.initialize().catch(error => {
-      console.error('Failed to initialize birthday command:', error);
-    });
-    void restrictedAccess.initialize().catch(error => {
-      console.error('Failed to initialize restricted access:', error);
-    });
-    void sticky.initialize().catch(error => {
-      console.error('Failed to initialize sticky messages:', error);
-    });
-    void e621.initialize().catch(error => {
-      console.error('Failed to initialize e621 command:', error);
-    });
-    void event.initialize().catch(error => {
-      console.error('Failed to initialize event command:', error);
-    });
-    void nsfwInactivity.initialize().catch(error => {
-      console.error('Failed to initialize NSFW inactivity:', error);
-    });
-    void voiceChannels.initialize().catch(error => {
-      console.error('Failed to initialize voice channels:', error);
-    });
-    void furPoints.initialize().catch(error => {
-      console.error('Failed to initialize Fur Points command:', error);
-    });
-    void slots.initialize().catch(error => {
-      console.error('Failed to initialize slots command:', error);
-    });
-    void roulette.initialize().catch(error => {
-      console.error('Failed to initialize roulette command:', error);
-    });
-    void blackjack.initialize().catch(error => {
-      console.error('Failed to initialize blackjack command:', error);
-    });
-    void casino.initialize().catch(error => {
-      console.error('Failed to initialize casino command:', error);
-    });
-    void crash.initialize().catch(error => {
-      console.error('Failed to initialize crash command:', error);
-    });
-    void mines.initialize().catch(error => {
-      console.error('Failed to initialize mines command:', error);
-    });
-    void higherLower.initialize().catch(error => {
-      console.error('Failed to initialize higher or lower command:', error);
-    });
-    void race.initialize().catch(error => {
-      console.error('Failed to initialize race command:', error);
-    });
-    void pawlympus.initialize().catch(error => {
-      console.error('Failed to initialize Pawlympus command:', error);
-    });
-    void zeusWildPaw.initialize().catch(error => {
-      console.error('Failed to initialize Zeus Wild Paw command:', error);
-    });
-    void pot.initialize().catch(error => {
-      console.error('Failed to initialize pot command:', error);
-    });
-    void coinflip.initialize().catch(error => {
-      console.error('Failed to initialize coinflip command:', error);
-    });
-    void rob.initialize().catch(error => {
-      console.error('Failed to initialize rob command:', error);
-    });
-    void daily.initialize().catch(error => {
-      console.error('Failed to initialize daily bonus command:', error);
-    });
-    void shop.initialize().catch(error => {
-      console.error('Failed to initialize shop command:', error);
-    });
-    void memes.initialize().catch(error => {
-      console.error('Failed to initialize meme command:', error);
-    });
-    void reactionRoles.initialize().catch(error => {
-      console.error('Failed to initialize role menu command:', error);
-    });
-    void autoReact.initialize().catch(error => {
-      console.error('Failed to initialize auto-react command:', error);
-    });
+    const commandInits = [
+      goon.initialize().catch(error => console.error('Failed to initialize goon feature:', error)),
+      help.initialize().catch(error => console.error('Failed to initialize help command:', error)),
+      commandUsage.initialize().catch(error => console.error('Failed to initialize usage command:', error)),
+      devStatus.initialize().catch(error => console.error('Failed to initialize status command:', error)),
+      selfUpdate.initialize().catch(error => console.error('Failed to initialize update command:', error)),
+      furdle.initialize().catch(error => console.error('Failed to initialize furdle command:', error)),
+      convert.initialize().catch(error => console.error('Failed to initialize convert command:', error)),
+      cookie.initialize().catch(error => console.error('Failed to initialize cookie command:', error)),
+      currency.initialize().catch(error => console.error('Failed to initialize currency command:', error)),
+      reminders.initialize().catch(error => console.error('Failed to initialize remind command:', error)),
+      moderation.initialize().catch(error => console.error('Failed to initialize moderation commands:', error)),
+      stats.initialize().catch(error => console.error('Failed to initialize stats command:', error)),
+      counting.initialize().catch(error => console.error('Failed to initialize counting command:', error)),
+      welcome.initialize().catch(error => console.error('Failed to initialize welcome command:', error)),
+      hangman.initialize().catch(error => console.error('Failed to initialize hangman command:', error)),
+      trivia.initialize().catch(error => console.error('Failed to initialize trivia command:', error)),
+      duel.initialize().catch(error => console.error('Failed to initialize duel command:', error)),
+      birthday.initialize().catch(error => console.error('Failed to initialize birthday command:', error)),
+      restrictedAccess.initialize().catch(error => console.error('Failed to initialize restricted access:', error)),
+      sticky.initialize().catch(error => console.error('Failed to initialize sticky messages:', error)),
+      e621.initialize().catch(error => console.error('Failed to initialize e621 command:', error)),
+      event.initialize().catch(error => console.error('Failed to initialize event command:', error)),
+      nsfwInactivity.initialize().catch(error => console.error('Failed to initialize NSFW inactivity:', error)),
+      voiceChannels.initialize().catch(error => console.error('Failed to initialize voice channels:', error)),
+      furPoints.initialize().catch(error => console.error('Failed to initialize Fur Points command:', error)),
+      slots.initialize().catch(error => console.error('Failed to initialize slots command:', error)),
+      roulette.initialize().catch(error => console.error('Failed to initialize roulette command:', error)),
+      blackjack.initialize().catch(error => console.error('Failed to initialize blackjack command:', error)),
+      casino.initialize().catch(error => console.error('Failed to initialize casino command:', error)),
+      crash.initialize().catch(error => console.error('Failed to initialize crash command:', error)),
+      mines.initialize().catch(error => console.error('Failed to initialize mines command:', error)),
+      higherLower.initialize().catch(error => console.error('Failed to initialize higher or lower command:', error)),
+      race.initialize().catch(error => console.error('Failed to initialize race command:', error)),
+      pawlympus.initialize().catch(error => console.error('Failed to initialize Pawlympus command:', error)),
+      zeusWildPaw.initialize().catch(error => console.error('Failed to initialize Zeus Wild Paw command:', error)),
+      pot.initialize().catch(error => console.error('Failed to initialize pot command:', error)),
+      coinflip.initialize().catch(error => console.error('Failed to initialize coinflip command:', error)),
+      rob.initialize().catch(error => console.error('Failed to initialize rob command:', error)),
+      daily.initialize().catch(error => console.error('Failed to initialize daily bonus command:', error)),
+      shop.initialize().catch(error => console.error('Failed to initialize shop command:', error)),
+      memes.initialize().catch(error => console.error('Failed to initialize meme command:', error)),
+      reactionRoles.initialize().catch(error => console.error('Failed to initialize role menu command:', error)),
+      autoReact.initialize().catch(error => console.error('Failed to initialize auto-react command:', error)),
+    ];
+    await Promise.allSettled(commandInits);
+    // Give wordle.initialize() a moment to finish its registerCommands() step before bulk-flushing,
+    // without blocking on a full message history scan.
+    await Promise.race([wordleInit, new Promise(resolve => setTimeout(resolve, 2_000))]);
+    if (bulkCommands) {
+      await bulkCommands.flush().catch(error => {
+        console.error('Failed to register slash commands in bulk:', error);
+      });
+    }
+    void wordleInit;
     twitter.initialize();
     githubUpdates.initialize();
     await weather.restore().catch(error => {
