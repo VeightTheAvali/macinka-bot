@@ -224,7 +224,7 @@ test('leaderboard sorts by count, shows ranks, and registers /goon to the bot gu
     assert.equal(leaderboard.deferred, true);
     assert.equal(leaderboard.deferredOptions, undefined);
     const description = leaderboard.replyPayload.embeds[0].toJSON().description;
-    assert.match(description, /^👑 \*\*<@456> — 3\*\* · 🪨 Iron IV \(\d+ ELO\)\n🥈 <@123> — 2 · 🪨 Iron IV \(\d+ ELO\)$/);
+    assert.equal(description, '👑 **<@456> — 3** · 🪨 Iron IV\n🥈 <@123> — 2 · 🪨 Iron IV');
     assert.deepEqual(leaderboard.replyPayload.allowedMentions.parse, []);
   } finally {
     rmSync(directory, { recursive: true, force: true });

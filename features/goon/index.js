@@ -46,7 +46,7 @@ export const goonCommand = new SlashCommandBuilder()
 export function buildLeaderboardEmbed(leaders, { season, ranks } = {}) {
   const lines = leaders.map(([userId, count], index) => {
     const stat = ranks?.[userId];
-    const rankSuffix = stat ? ` · ${stat.rank.emoji} ${stat.rank.label} (${stat.elo} ELO)` : '';
+    const rankSuffix = stat ? ` · ${stat.rank.emoji} ${stat.rank.label}` : '';
     if (count === leaders[0][1]) return `👑 **<@${userId}> — ${count}**${rankSuffix}`;
     const place = { 1: '🥈', 2: '🥉' }[index] || `${index + 1}.`;
     return `${place} <@${userId}> — ${count}${rankSuffix}`;
