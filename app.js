@@ -50,6 +50,7 @@ import { createShopFeature } from './features/shop/index.js';
 import { createMemesFeature } from './features/memes/index.js';
 import { createReactionRolesFeature } from './features/reaction-roles/index.js';
 import { createAutoReactFeature } from './features/auto-react/index.js';
+import { createWrappedFeature } from './features/wrapped/index.js';
 import { CHANNELS, MEMORY_ALERT_MB, PORT } from './lib/config.js';
 import { createBulkCommandRegistrar } from './lib/bulk-commands.js';
 import { getTextChannel } from './lib/discord-channels.js';
@@ -156,6 +157,7 @@ const voiceChannels = await createVoiceChannelsFeature(client);
 const memes = await createMemesFeature(client);
 const reactionRoles = await createReactionRolesFeature(client);
 const autoReact = await createAutoReactFeature(client);
+const wrapped = await createWrappedFeature(client);
 const server = createHealthServer({ onGithubWebhook: githubUpdates.handleWebhook });
 const interactionHandlers = [
   commandUsage.handleInteraction,
@@ -205,6 +207,7 @@ const interactionHandlers = [
   memes.handleInteraction,
   reactionRoles.handleInteraction,
   autoReact.handleInteraction,
+  wrapped.handleInteraction,
 ];
 let shutdownMonitor;
 let shutdownPromise;
@@ -222,6 +225,9 @@ async function sendMemoryUsage() {
 async function runDailyPosts() {
   await goon.checkSchedule().catch(error => {
     console.error('Failed to check goon seasonal reset:', error);
+  });
+  await wrapped.checkSchedule().catch(error => {
+    console.error('Failed to check Yearly Wrapped snapshot lock:', error);
   });
   await weather.checkSchedule().catch(error => {
     console.error('Failed to check weather schedule:', error);
@@ -292,6 +298,7 @@ client.once(Events.ClientReady, readyClient => {
       memes.initialize().catch(error => console.error('Failed to initialize meme command:', error)),
       reactionRoles.initialize().catch(error => console.error('Failed to initialize role menu command:', error)),
       autoReact.initialize().catch(error => console.error('Failed to initialize auto-react command:', error)),
+      wrapped.initialize().catch(error => console.error('Failed to initialize wrapped command:', error)),
     ];
     await Promise.allSettled(commandInits);
     // Give wordle.initialize() a moment to finish its registerCommands() step before bulk-flushing,
