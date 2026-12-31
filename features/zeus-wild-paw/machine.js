@@ -325,7 +325,10 @@ export function fairPayout(bet, hundredths, randomInt) {
   return Math.floor(exact / 100) + (randomInt(100) < exact % 100 ? 1 : 0);
 }
 
-// Renders the 5x4 grid as emojis, optionally highlighting Wrath of Zeus framed cells.
+const NBSP = '\u00A0';
+
+// Renders the 5x4 grid inside per-row inline code spans so `[`, `]`, and NBSP
+// share the exact same monospace width while Discord still renders full-color Twemoji.
 export function renderGrid(grid, framedKeys = []) {
   const framed = new Set(framedKeys);
   const rows = [];
@@ -333,9 +336,9 @@ export function renderGrid(grid, framedKeys = []) {
     const cells = [];
     for (let col = 0; col < COLS; col += 1) {
       const emoji = SYMBOLS[grid[col][row]].emoji;
-      cells.push(framed.has(cellKey(col, row)) ? `[${emoji}]` : emoji);
+      cells.push(framed.has(cellKey(col, row)) ? `[${emoji}]` : `${NBSP}${emoji}${NBSP}`);
     }
-    rows.push(cells.join(' '));
+    rows.push(`\`${cells.join(NBSP)}\``);
   }
   return rows.join('\n');
 }

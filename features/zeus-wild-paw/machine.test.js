@@ -105,7 +105,7 @@ test('Free Spins place random wilds within orb bounds and render grid cleanly', 
   }
   const rendered = renderGrid(makeGrid('zeus'), ['0,0']);
   assert.equal(rendered.split('\n').length, ROWS);
-  assert.ok(rendered.startsWith('[🐺]'));
+  assert.equal(rendered.split('\n')[0], '`[🐺]\u00A0\u00A0🐺\u00A0\u00A0\u00A0🐺\u00A0\u00A0\u00A0🐺\u00A0\u00A0\u00A0🐺\u00A0`');
 });
 
 test('RTP stays within the specification bounds (85% to 98%) for every Lightning Orb', () => {
