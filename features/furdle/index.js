@@ -1,6 +1,7 @@
-import { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { AttachmentBuilder, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { fileURLToPath } from 'node:url';
-import { CHANNELS } from '../../lib/config.js';
+import { CHANNELS, DEVELOPER_ROLE_NAME } from '../../lib/config.js';
+import { isDeveloper } from '../../lib/developers.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
 import { getLocalDateTime } from '../../lib/time.js';
@@ -18,6 +19,7 @@ export const UPLOAD_PROMPT_MARKER = '📄 **Furdle name upload**';
 const MAX_FILE_BYTES = 100_000;
 const MAX_NAME_SNAPSHOTS = 20;
 const MAX_VISIBLE_SNAPSHOTS = 8;
+const MAX_MESSAGE_LENGTH = 2000;
 
 export const furdleCommand = new SlashCommandBuilder()
   .setName('furdle')
@@ -39,6 +41,9 @@ export const furdleCommand = new SlashCommandBuilder()
       .setName('names')
       .setDescription('Names separated by commas, e.g. Rexy, Nova, Akira Gold')
       .setMaxLength(1500)))
+  .addSubcommand(subcommand => subcommand
+    .setName('names')
+    .setDescription('Moderators/Developers: list available Furdle names'))
   .addSubcommandGroup(group => group
     .setName('snapshot')
     .setDescription('View and restore Furdle name list snapshots')
@@ -84,6 +89,25 @@ function buildEmbed(game, note) {
 function truncateList(items, max = 900) {
   const text = items.join(', ');
   return text.length > max ? `${text.slice(0, max)}...` : text;
+}
+
+function canListNames(interaction) {
+  return interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages) === true
+    || isDeveloper(interaction);
+}
+
+export function buildNamesReply(names) {
+  const sorted = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  const header = `Available Furdle names (**${sorted.length}**):`;
+  const inline = `${header}\n${sorted.join(', ')}`;
+  if (inline.length <= MAX_MESSAGE_LENGTH) {
+    return { content: inline, flags: MessageFlags.Ephemeral };
+  }
+  return {
+    content: `${header} The list is too long for one message, so it is attached as a file.`,
+    files: [new AttachmentBuilder(Buffer.from(`${sorted.join('\n')}\n`, 'utf8'), { name: 'furdle-names.txt' })],
+    flags: MessageFlags.Ephemeral,
+  };
 }
 
 export function formatAddResult({ names, added, duplicates, invalid }) {
@@ -256,6 +280,17 @@ export async function createFurdleFeature(client, {
     await interaction.reply({ content: formatAddResult(result), flags: MessageFlags.Ephemeral });
   }
 
+  async function handleNames(interaction) {
+    if (!canListNames(interaction)) {
+      await interaction.reply({
+        content: `You need the Manage Messages permission or the ${DEVELOPER_ROLE_NAME} role to list Furdle names.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    await interaction.reply(buildNamesReply(names));
+  }
+
   async function handleSnapshot(interaction, subcommand) {
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
       await interaction.reply({ content: 'You need the Manage Messages permission to manage Furdle name snapshots.', flags: MessageFlags.Ephemeral });
@@ -302,6 +337,11 @@ export async function createFurdleFeature(client, {
 
     if (subcommand === 'add') {
       await handleAdd(interaction);
+      return;
+    }
+
+    if (subcommand === 'names') {
+      await handleNames(interaction);
       return;
     }
 

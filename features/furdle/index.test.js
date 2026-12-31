@@ -72,6 +72,7 @@ function dispatchFurdle(feature, {
   group = null,
   userId = 'moderator',
   canManage = true,
+  isDeveloperRole = false,
   names,
   snapshotId,
 } = {}) {
@@ -81,6 +82,12 @@ function dispatchFurdle(feature, {
       commandName: 'furdle',
       user: { id: userId, tag: `${userId}#0` },
       memberPermissions: { has: () => canManage },
+      inCachedGuild: () => true,
+      member: {
+        roles: {
+          cache: isDeveloperRole ? [{ name: 'Developer' }] : [],
+        },
+      },
       options: {
         getSubcommand: () => subcommand,
         getSubcommandGroup: () => group,
@@ -197,4 +204,38 @@ test('solving the Furdle earns Fur Points', async () => {
   await run('guess', 'Roxy');
   assert.deepEqual(awards, [['furdle', '2026-12-17', 'player']]);
   assert.ok(JSON.stringify(replies[1].embeds[0].data).includes('+10 Fur Points'));
+});
+
+test('/furdle names lists sorted names only for moderators and developers', async () => {
+  const { feature } = await setup(['Zip', 'akira', 'Roxy']);
+
+  const denied = await dispatchFurdle(feature, { subcommand: 'names', canManage: false, isDeveloperRole: false });
+  assert.equal(denied.flags, 64);
+  assert.match(denied.content, /Manage Messages permission or the Developer role/);
+
+  const modReply = await dispatchFurdle(feature, { subcommand: 'names', canManage: true, isDeveloperRole: false });
+  assert.equal(modReply.flags, 64);
+  assert.equal(modReply.content, 'Available Furdle names (**3**):\nakira, Roxy, Zip');
+
+  const devReply = await dispatchFurdle(feature, { subcommand: 'names', canManage: false, isDeveloperRole: true });
+  assert.equal(devReply.flags, 64);
+  assert.equal(devReply.content, 'Available Furdle names (**3**):\nakira, Roxy, Zip');
+
+  await dispatchFurdle(feature, { subcommand: 'add', userId: 'adder', names: 'Amber' });
+  const updated = await dispatchFurdle(feature, { subcommand: 'names', canManage: true });
+  assert.equal(updated.content, 'Available Furdle names (**4**):\nakira, Amber, Roxy, Zip');
+});
+
+test('/furdle names attaches a .txt file when the list exceeds Discord message length', async () => {
+  const manyNames = Array.from({ length: 250 }, (_, index) => `Fursuiter${String(index).padStart(3, '0')}`);
+  const { feature } = await setup(manyNames);
+
+  const reply = await dispatchFurdle(feature, { subcommand: 'names', canManage: true });
+  assert.equal(reply.flags, 64);
+  assert.match(reply.content, /Available Furdle names \(\*\*250\*\*\)/);
+  assert.equal(reply.files.length, 1);
+  assert.equal(reply.files[0].name, 'furdle-names.txt');
+  const fileText = reply.files[0].attachment.toString('utf8');
+  assert.match(fileText, /^Fursuiter000\nFursuiter001\n/);
+  assert.equal(fileText.trim().split('\n').length, 250);
 });
