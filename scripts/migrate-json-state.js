@@ -8,7 +8,6 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const STATE_FILES = [
   '.bot-status-state.json',
   '.birthdays.json',
-  '.city-of-day-state.json',
   '.counting-state.json',
   '.furdle-daily.json',
   '.furdle-name-history.json',

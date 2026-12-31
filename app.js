@@ -1,6 +1,5 @@
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
-import { createCityOfDayFeature } from './features/city-of-day/index.js';
 import { createCookieFeature } from './features/cookie/index.js';
 import { createCommandUsageFeature } from './features/command-usage/index.js';
 import { createConvertFeature } from './features/convert/index.js';
@@ -104,7 +103,6 @@ console.error = (...args) => {
 
 const furPoints = await createFurPointsFeature(client);
 const weather = await createWeatherFeature(client);
-const cityOfDay = await createCityOfDayFeature(client);
 const goon = await createGoonFeature(client);
 const help = createHelpFeature(client);
 const commandUsage = await createCommandUsageFeature(client);
@@ -224,9 +222,6 @@ async function sendMemoryUsage() {
 async function runDailyPosts() {
   await weather.checkSchedule().catch(error => {
     console.error('Failed to check weather schedule:', error);
-  });
-  await cityOfDay.checkSchedule().catch(error => {
-    console.error('Failed to check City of the Day schedule:', error);
   });
   await trivia.checkSchedule().catch(error => {
     console.error('Failed to check trivia schedule:', error);

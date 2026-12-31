@@ -110,7 +110,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 
 ## Automatic features
 
-- **Weather and City of the Day:** Post daily at the configured time; the weather message is refreshed hourly with current conditions.
+- **Weather:** Posts daily at the configured time; the weather message is refreshed hourly with current conditions.
 - **Wordle stats:** Track result messages in the configured source channel and update a pinned statistics board.
 - **GitHub updates:** Check branches at startup and after verified `push` webhooks; there is no scheduled polling fallback.
 - **X posts:** Check the configured X accounts every three minutes using FxEmbed and post new links.
@@ -260,7 +260,6 @@ Edit these in `lib/config.js`. Channel IDs in the checked-out config are deploym
 | Setting | Purpose and fallback |
 | --- | --- |
 | `CHANNELS.weather` | Daily forecasts and hourly updates. |
-| `CHANNELS.cityOfDay` | City of the Day posts. |
 | `CHANNELS.wordleSource` | Channel scanned for Wordle results. |
 | `CHANNELS.wordleOutput` | Wordle statistics board and Furdle command registration. |
 | `CHANNELS.twitterOutput` | New X post announcements. |
@@ -321,7 +320,6 @@ Mutable runtime state is stored in Firestore's `bot_state` collection, using eac
 | `.bot-update-pending.json` | The `/update` reply to edit once the bot is back after a restart. |
 | `.birthdays.json` | Member birthday month/day, optional timezone, and announcement/role history. |
 | `.command-usage.json` | Slash-command use counts, people and last use per command, with daily counts for the last 120 days. |
-| `.city-of-day-state.json` | Most recently posted city and date. |
 | `.counting-state.json` | Current count, record, and member rankings. |
 | `.events.json` | Planned events, who is going, maybe or waitlisted, and reminder status. |
 | `.nsfw-activity.json` | Each member's last activity, inactivity warnings, exemptions, and the last 500 inactivity removals. |
