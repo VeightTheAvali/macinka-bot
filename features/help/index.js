@@ -22,7 +22,7 @@ export function createHelpFeature(client) {
         { name: '/help', value: 'Show this command list.' },
         { name: '/mystats, /stats server|user', value: 'Your personal Wordle stats, or server activity: who talks most, busiest hours and days, top channels, or one member.' },
         { name: 'Developers', value: '/devstats: saved Wordle stats and the cache file. /usage: which commands people use and which nobody touches. /status: uptime, memory, running commit and how many bot instances are online. /update: pull the latest code from GitHub and restart, with or without ngrok.' },
-        { name: '/goon use|reset|decrease|increase|set', value: 'Add one to your goon count. Managing another member\'s count requires Manage Messages.' },
+        { name: '/goon use|stats|reset|decrease|increase|set', value: 'Add one to your goon count, or view your personal stats, consistency rank (LoL tiers), ELO, and yearly history. Counts reset every Jan 1. Managing another member\'s count requires Manage Messages.' },
         { name: '/leaderboard', value: 'Show the top ten goon counts.' },
         { name: '/furdle start|guess|giveup|stats|leaderboard|add|remove|names|snapshot', value: "Today's Furdle: the same fursuiter name for everyone, guess with /furdle guess (faster solves earn bonus Fur Points). Check your stats or the leaderboard, add names, or reply with a .txt file. Moderators and developers can list or remove names; moderators with Manage Messages can manage snapshots." },
         { name: '/convert file|gif', value: 'Convert video, audio and images, e.g. mp4 to mp3, jpg to png, video to gif, or turn up to 10 images into an animated GIF.' },

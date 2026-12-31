@@ -315,3 +315,45 @@ test('an empty leaderboard explains how to get started', async () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('resets counts at the start of a new year, archives previous season, and shows personal /goon stats', async () => {
+  const directory = createStateDirectory();
+  const statePath = path.join(directory, 'counts.json');
+  try {
+    let currentTime = new Date('2026-12-30T12:00:00.000Z');
+    const guild = createGuild(['123', '456']);
+    const feature = await createGoonFeature({}, { statePath, now: () => currentTime });
+
+    // Record 2 days in late 2026.
+    await feature.handleInteraction(createInteraction('goon', '123', guild));
+    currentTime = new Date('2026-12-31T12:00:00.000Z');
+    await feature.handleInteraction(createInteraction('goon', '123', guild));
+    assert.equal(feature.getCount('123'), 2);
+
+    // Roll over to 2027 -> seasonal reset archives 2026 and resets counts to 0.
+    currentTime = new Date('2027-01-01T12:00:00.000Z');
+    await feature.handleInteraction(createInteraction('goon', '123', guild));
+    assert.equal(feature.getCount('123'), 1);
+
+    const saved = JSON.parse(readFileSync(statePath, 'utf8'));
+    assert.equal(saved.season, 2027);
+    assert.deepEqual(saved.counts, { 123: 1 });
+    assert.equal(saved.seasons['2026'].counts['123'], 2);
+    assert.ok(saved.seasons['2026'].ranks['123'].elo > 0);
+
+    // /goon stats shows current season (2027), career total, and yearly history (2027 + 2026).
+    const statsIx = createInteraction('goon', '123', guild, { subcommand: 'stats', targetId: '123' });
+    await feature.handleInteraction(statsIx);
+    assert.equal(statsIx.deferredOptions, undefined);
+    const embed = statsIx.replyPayload.embeds[0].toJSON();
+    assert.match(embed.title, /Goon Stats/);
+    const fields = Object.fromEntries(embed.fields.map(field => [field.name, field.value]));
+    assert.equal(fields['Season 2027 Goons'], '**1**');
+    assert.match(fields['Season 2027 Rank'], /Iron IV/);
+    assert.match(fields['Career Total'], /\*\*3\*\* goons/);
+    assert.match(fields['Yearly History'], /\*\*2027\*\* \*\(current\)\* — \*\*1\*\* goon/);
+    assert.match(fields['Yearly History'], /\*\*2026\*\* — \*\*2\*\* goons/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

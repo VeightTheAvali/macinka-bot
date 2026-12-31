@@ -220,6 +220,9 @@ async function sendMemoryUsage() {
 }
 
 async function runDailyPosts() {
+  await goon.checkSchedule().catch(error => {
+    console.error('Failed to check goon seasonal reset:', error);
+  });
   await weather.checkSchedule().catch(error => {
     console.error('Failed to check weather schedule:', error);
   });

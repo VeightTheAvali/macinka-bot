@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { CHANNELS, ROLE_IDS } from '../../lib/config.js';
 import { getTextChannel } from '../../lib/discord-channels.js';
 import { readJsonState, writeJsonState } from '../../lib/json-state.js';
+import { getLocalDateTime } from '../../lib/time.js';
+import { computeSeasonStats, rankFromElo } from './ranks.js';
 
 const GOON_STATE_PATH = fileURLToPath(new URL('../../.goon-counter.json', import.meta.url));
 const LEADERBOARD_COLOR = 0xF1C40F;
@@ -13,6 +15,10 @@ export const goonCommand = new SlashCommandBuilder()
   .addSubcommand(subcommand => subcommand
     .setName('use')
     .setDescription('Add one to your goon count'))
+  .addSubcommand(subcommand => subcommand
+    .setName('stats')
+    .setDescription('Show personal goon stats, consistency rank, ELO, and yearly history')
+    .addUserOption(option => option.setName('user').setDescription('Member to view stats for (default: yourself)')))
   .addSubcommand(subcommand => subcommand
     .setName('reset')
     .setDescription("Reset a member's goon count")
@@ -38,16 +44,48 @@ export const leaderboardCommand = new SlashCommandBuilder()
   .setDescription('Show the goon leaderboard');
 
 // leaders is [userId, count] pairs, highest count first. Everyone tied for first gets the crown.
-export function buildLeaderboardEmbed(leaders) {
+export function buildLeaderboardEmbed(leaders, { season } = {}) {
   const lines = leaders.map(([userId, count], index) => {
     if (count === leaders[0][1]) return `👑 **<@${userId}> — ${count}**`;
     const place = { 1: '🥈', 2: '🥉' }[index] || `${index + 1}.`;
     return `${place} <@${userId}> — ${count}`;
   });
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(LEADERBOARD_COLOR)
     .setTitle('🏆 Goon Leaderboard')
     .setDescription(lines.join('\n'));
+  if (season) {
+    embed.setFooter({ text: `Season ${season} · Resets Jan 1 · Use /goon stats for rank & ELO` });
+  }
+  return embed;
+}
+
+export function buildStatsEmbed({ user, currentYear, current, yearly }) {
+  const displayName = user.displayName ?? user.username ?? user.tag ?? user.id;
+  const totalGoons = yearly.reduce((sum, entry) => sum + entry.count, 0);
+  const peakEntry = yearly.reduce((best, entry) => (entry.elo > best.elo ? entry : best), current);
+  const peakRank = peakEntry.rank ?? rankFromElo(peakEntry.elo);
+
+  const historyLines = yearly.map(entry => {
+    const tag = entry.year === currentYear ? `**${entry.year}** *(current)*` : `**${entry.year}**`;
+    const rank = entry.rank ?? rankFromElo(entry.elo);
+    return `${tag} — **${entry.count}** goon${entry.count === 1 ? '' : 's'} · ${rank.emoji} ${rank.label} (**${entry.elo}** ELO)`;
+  });
+
+  const embed = new EmbedBuilder()
+    .setColor(current.rank.color)
+    .setTitle(`📊 Goon Stats — ${displayName}`)
+    .addFields(
+      { name: `Season ${currentYear} Rank`, value: `**${current.rank.fullLabel}**\nELO: **${current.elo}**`, inline: true },
+      { name: `Season ${currentYear} Goons`, value: `**${current.count}**`, inline: true },
+      { name: 'Consistency', value: `**${current.consistency}%** (${current.activeDays} active day${current.activeDays === 1 ? '' : 's'})`, inline: true },
+      { name: 'Streaks', value: `Current: **${current.currentStreak}d** 🔥 · Best: **${current.bestStreak}d** 🏆`, inline: true },
+      { name: 'Career Total', value: `**${totalGoons}** goon${totalGoons === 1 ? '' : 's'}`, inline: true },
+      { name: 'Peak Rank', value: `${peakRank.emoji} **${peakRank.label}** (${peakEntry.elo} ELO · ${peakEntry.year})`, inline: true },
+      { name: 'Yearly History', value: historyLines.length ? historyLines.join('\n') : 'No activity recorded yet.' },
+    )
+    .setFooter({ text: 'Ranks are based on consistency, active days, streaks & weekly regularity · Resets every Jan 1' });
+  return embed;
 }
 
 function isValidCounts(counts) {
@@ -75,31 +113,118 @@ function isValidHistory(history) {
     ));
 }
 
-async function loadState(path) {
+function isValidSeasons(seasons) {
+  if (seasons === undefined) return true;
+  return typeof seasons === 'object'
+    && seasons !== null
+    && !Array.isArray(seasons)
+    && Object.entries(seasons).every(([year, data]) => (
+      /^\d{4}$/.test(year)
+      && data
+      && typeof data === 'object'
+      && isValidCounts(data.counts)
+      && (data.ranks === undefined || (typeof data.ranks === 'object' && data.ranks !== null && !Array.isArray(data.ranks)))
+    ));
+}
+
+async function loadState(path, defaultSeason) {
   const saved = await readJsonState(path);
-  if (saved === null) return { counts: {}, history: {} };
+  if (saved === null) return { season: defaultSeason, counts: {}, history: {}, seasons: {} };
 
   if (Object.hasOwn(saved, 'counts') || Object.hasOwn(saved, 'history')) {
-    if (!isValidCounts(saved.counts) || !isValidHistory(saved.history)) {
+    if (!isValidCounts(saved.counts) || !isValidHistory(saved.history) || !isValidSeasons(saved.seasons)) {
       throw new Error('Saved goon counter data must contain valid counts and timestamp history.');
     }
-    return { counts: saved.counts, history: saved.history };
+    const season = Number.isInteger(saved.season) ? saved.season : defaultSeason;
+    return {
+      season,
+      counts: saved.counts,
+      history: saved.history,
+      seasons: saved.seasons ?? {},
+    };
   }
 
   if (!isValidCounts(saved)) {
     throw new Error('Saved goon counter data must map Discord user IDs to non-negative integer counts.');
   }
-  return { counts: saved, history: {} };
+  return { season: defaultSeason, counts: saved, history: {}, seasons: {} };
 }
 
-export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } = {}) {
-  let { counts, history } = await loadState(statePath);
+export async function createGoonFeature(client, {
+  statePath = GOON_STATE_PATH,
+  now = () => new Date(),
+} = {}) {
+  const getCurrentLocal = () => getLocalDateTime(now());
+  const getCurrentYear = () => Number(getCurrentLocal().date.slice(0, 4));
+
+  let { season, counts, history, seasons } = await loadState(statePath, getCurrentYear());
   let roleSyncQueue = Promise.resolve();
 
-  async function saveState(updatedCounts, updatedHistory = history) {
-    await writeJsonState(statePath, { counts: updatedCounts, history: updatedHistory });
+  async function saveState(updatedCounts, updatedHistory = history, updatedSeason = season, updatedSeasons = seasons) {
+    await writeJsonState(statePath, {
+      season: updatedSeason,
+      counts: updatedCounts,
+      history: updatedHistory,
+      seasons: updatedSeasons,
+    });
     counts = updatedCounts;
     history = updatedHistory;
+    season = updatedSeason;
+    seasons = updatedSeasons;
+  }
+
+  function buildArchivedSeason(year, yearCounts) {
+    const userIds = new Set([
+      ...Object.keys(yearCounts),
+      ...Object.keys(history).filter(id => (history[id] || []).some(ts => getLocalDateTime(ts).date.startsWith(`${year}-`))),
+    ]);
+    const archivedCounts = {};
+    const archivedRanks = {};
+    for (const userId of userIds) {
+      const count = yearCounts[userId] || 0;
+      const stats = computeSeasonStats({
+        year,
+        count,
+        timestamps: history[userId] || [],
+        referenceDate: `${year}-12-31`,
+      });
+      if (count > 0 || stats.activeDays > 0) {
+        archivedCounts[userId] = count;
+        archivedRanks[userId] = {
+          elo: stats.elo,
+          tier: stats.rank.tier,
+          division: stats.rank.division,
+          lp: stats.rank.lp,
+          label: stats.rank.label,
+          activeDays: stats.activeDays,
+          bestStreak: stats.bestStreak,
+          consistency: stats.consistency,
+        };
+      }
+    }
+    return { counts: archivedCounts, ranks: archivedRanks };
+  }
+
+  // Archives the finished year and resets counts to 0 when a new calendar year begins.
+  async function ensureCurrentSeason(guild = null) {
+    const year = getCurrentYear();
+    if (season >= year) return false;
+
+    const updatedSeasons = {
+      ...seasons,
+      [String(season)]: buildArchivedSeason(season, counts),
+    };
+    await saveState({}, history, year, updatedSeasons);
+    console.log(`Goon season reset: archived ${year - 1} (season ${season}) and started season ${year}.`);
+
+    if (guild) {
+      try {
+        await queueTopGoonerRoleSync(guild);
+      } catch (error) {
+        console.error('Failed to synchronize the top gooner role after seasonal reset:', error);
+      }
+    }
+    return true;
   }
 
   function getSortedCounts() {
@@ -143,9 +268,61 @@ export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } 
     return counts[userId] || 0;
   }
 
+  function getUserYearlyStats(userId) {
+    const { date } = getCurrentLocal();
+    const currentYear = Number(date.slice(0, 4));
+    const userTimestamps = history[userId] || [];
+    const current = computeSeasonStats({
+      year: currentYear,
+      count: counts[userId] || 0,
+      timestamps: userTimestamps,
+      referenceDate: date,
+    });
+
+    const pastYears = new Set(Object.keys(seasons).map(Number));
+    for (const ts of userTimestamps) {
+      const tsYear = Number(getLocalDateTime(ts).date.slice(0, 4));
+      if (tsYear < currentYear) pastYears.add(tsYear);
+    }
+
+    const yearly = [current];
+    for (const year of [...pastYears].sort((a, b) => b - a)) {
+      if (year >= currentYear) continue;
+      const archived = seasons[String(year)];
+      const archivedCount = archived?.counts?.[userId];
+      const archivedRank = archived?.ranks?.[userId];
+      if (archivedCount !== undefined || archivedRank !== undefined) {
+        const count = archivedCount ?? 0;
+        const elo = archivedRank?.elo ?? computeSeasonStats({
+          year,
+          count,
+          timestamps: userTimestamps,
+          referenceDate: `${year}-12-31`,
+        }).elo;
+        yearly.push({
+          year,
+          count,
+          elo,
+          rank: rankFromElo(elo),
+        });
+      } else {
+        const computed = computeSeasonStats({
+          year,
+          count: userTimestamps.filter(ts => getLocalDateTime(ts).date.startsWith(`${year}-`)).length,
+          timestamps: userTimestamps,
+          referenceDate: `${year}-12-31`,
+        });
+        if (computed.count > 0 || computed.activeDays > 0) yearly.push(computed);
+      }
+    }
+
+    return { currentYear, current, yearly };
+  }
+
   // Moves up to `amount` points from one member to another (used for /duel bets).
   // Returns how many points were moved.
   async function transferCount(fromId, toId, amount, guild) {
+    await ensureCurrentSeason(guild);
     const available = counts[fromId] || 0;
     const moved = Math.min(amount, available);
     if (moved <= 0 || fromId === toId) return 0;
@@ -166,17 +343,25 @@ export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } 
 
   async function registerCommands() {
     const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Goon command registration');
+    await ensureCurrentSeason(channel.guild);
     await channel.guild.commands.create(goonCommand.toJSON());
     await channel.guild.commands.create(leaderboardCommand.toJSON());
     await queueTopGoonerRoleSync(channel.guild);
   }
 
+  async function checkSchedule() {
+    if (season >= getCurrentYear()) return false;
+    const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Goon seasonal reset').catch(() => null);
+    return ensureCurrentSeason(channel?.guild ?? null);
+  }
+
   async function incrementGoonCount(interaction) {
+    await ensureCurrentSeason(interaction.guild);
     const userId = interaction.user.id;
     const count = (counts[userId] || 0) + 1;
     const updatedHistory = {
       ...history,
-      [userId]: [...(history[userId] || []), new Date().toISOString()],
+      [userId]: [...(history[userId] || []), now().toISOString()],
     };
     await saveState({ ...counts, [userId]: count }, updatedHistory);
     try {
@@ -195,7 +380,16 @@ export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } 
     });
   }
 
+  async function showStats(interaction) {
+    await ensureCurrentSeason(interaction.guild);
+    const targetUser = interaction.options.getUser('user') ?? interaction.user;
+    const stats = getUserYearlyStats(targetUser.id);
+    const embed = buildStatsEmbed({ user: targetUser, ...stats });
+    await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
+  }
+
   async function changeGoonCount(interaction) {
+    await ensureCurrentSeason(interaction.guild);
     if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages)) {
       await interaction.editReply({
         content: "You need the Manage Messages permission to change another member's goon count.",
@@ -259,9 +453,10 @@ export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } 
   }
 
   async function showLeaderboard(interaction) {
+    await ensureCurrentSeason(interaction.guild);
     const leaders = getSortedCounts().slice(0, 10);
     const reply = leaders.length
-      ? { embeds: [buildLeaderboardEmbed(leaders)] }
+      ? { embeds: [buildLeaderboardEmbed(leaders, { season })] }
       : { content: 'The goon leaderboard is empty. Use `/goon use` to get started.' };
 
     await interaction.editReply({ ...reply, allowedMentions: { parse: [] } });
@@ -273,6 +468,7 @@ export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } 
     const subcommand = isGoonCommand ? interaction.options.getSubcommand() : null;
     const goonHandlers = {
       use: incrementGoonCount,
+      stats: showStats,
       reset: changeGoonCount,
       decrease: changeGoonCount,
       increase: changeGoonCount,
@@ -285,7 +481,7 @@ export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } 
     if (!handler) return;
 
     console.log(`Received /${interaction.commandName}${subcommand ? ` ${subcommand}` : ''}.`);
-    const isManagementCommand = isGoonCommand && subcommand !== 'use';
+    const isManagementCommand = isGoonCommand && subcommand !== 'use' && subcommand !== 'stats';
     await interaction.deferReply(isManagementCommand ? { flags: MessageFlags.Ephemeral } : undefined);
     try {
       await handler(interaction);
@@ -298,5 +494,12 @@ export async function createGoonFeature(client, { statePath = GOON_STATE_PATH } 
     }
   }
 
-  return { initialize: registerCommands, handleInteraction, getCount, transferCount };
+  return {
+    initialize: registerCommands,
+    handleInteraction,
+    checkSchedule,
+    getCount,
+    transferCount,
+    getUserYearlyStats,
+  };
 }
