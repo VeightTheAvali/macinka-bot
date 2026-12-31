@@ -101,11 +101,17 @@ export class GifWriter {
   constructor(width, height, paletteMap) {
     this.width = width;
     this.height = height;
-    this.map = paletteMap;
-    this.pixels = null;
     this.shown = new Uint8Array(width * height);
     this.area = new Uint8Array(width * height); // scratch, reused by every frame
     this.output = new Uint8Array(1 << 20);
+    this.reset(paletteMap);
+  }
+
+  reset(paletteMap) {
+    this.map = paletteMap;
+    this.pixels = null;
+    this.shown.fill(0);
+    if (this.output.length > (1 << 21)) this.output = new Uint8Array(1 << 20);
     this.length = 0;
     this.pending = null;
     this.durationMs = 0;

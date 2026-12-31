@@ -1,69 +1,73 @@
-// Worker thread that draws and encodes, so a spin never blocks the bot.
-import { parentPort } from 'node:worker_threads';
+// Child process that draws and encodes, so a spin never blocks the bot and
+// native Skia/canvas memory stays out of the bot's RSS.
 import { GifWriter, PaletteMap, buildPalette } from './draw-gif.js';
 import { HEIGHT, WIDTH } from './art-temple.js';
 import { Scene } from './draw-scene.js';
 import { MAX_DURATION, paletteStates, playSpin } from './draw-timeline.js';
 
-const PNG_SCALE = 2;
 const SIZE_LIMIT = 6 * 1024 * 1024;
 
+process.on('disconnect', () => process.exit(0));
+
 const canvas = await import('@napi-rs/canvas').catch(error => {
-  parentPort.postMessage({ missing: error.message });
+  process.send?.({ missing: error.message });
   return null;
 });
 
-let small;
-let large;
+let scene;
+let writer;
 const palettes = new Map();
 
 function paletteFor(free) {
   if (!palettes.has(free)) {
     const samples = paletteStates(free).map(state => {
-      small.draw(state);
-      return small.pixels();
+      scene.draw(state);
+      return scene.pixels();
     });
     palettes.set(free, new PaletteMap(buildPalette(samples)));
   }
   return palettes.get(free);
 }
 
-function render({ spin, bet }) {
-  small ??= new Scene(canvas.createCanvas, 1);
-  large ??= new Scene(canvas.createCanvas, PNG_SCALE);
+function render({ spin, bet, needPng = true }) {
+  scene ??= new Scene(canvas.createCanvas, 1);
   const palette = paletteFor(spin.free);
   let gif;
-  let writer;
   let last;
   // A very long spin that comes out too big for Discord is made again, shorter
   // and with fewer frames.
-  for (const [frame, limit] of [[50, MAX_DURATION], [80, 9000], [100, 6000]]) {
-    writer = new GifWriter(WIDTH, HEIGHT, palette);
+  for (const [frame, limit] of [[65, MAX_DURATION], [90, 9000], [110, 6000]]) {
+    if (!writer) writer = new GifWriter(WIDTH, HEIGHT, palette);
+    else writer.reset(palette);
     last = playSpin({
       spin,
       bet,
       frame,
       limit,
       show(state, delay) {
-        small.draw(state);
-        writer.addFrame(small.pixels(), delay);
+        scene.draw(state);
+        writer.addFrame(scene.pixels(), delay);
       },
     });
     gif = writer.finish();
     if (gif.length <= SIZE_LIMIT) break;
   }
-  large.draw(last);
-  const png = new Uint8Array(large.canvas.toBuffer('image/png'));
+  let png = null;
+  if (needPng) {
+    // `last` is already on `scene.canvas` after the final `show()` call, so we can
+    // encode the still frame directly without keeping a second 2x canvas in memory.
+    png = new Uint8Array(scene.canvas.toBuffer('image/png'));
+  }
   return { gif, png, durationMs: writer.durationMs };
 }
 
 if (canvas) {
-  parentPort.on('message', ({ id, job }) => {
+  process.on('message', ({ id, job }) => {
     try {
       const result = render(job);
-      parentPort.postMessage({ id, result }, [result.gif.buffer, result.png.buffer]);
+      process.send?.({ id, result });
     } catch (error) {
-      parentPort.postMessage({ id, error: error.stack ?? String(error) });
+      process.send?.({ id, error: error.stack ?? String(error) });
     }
   });
 }

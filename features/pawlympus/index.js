@@ -60,9 +60,9 @@ export function createPawlympusFeature(client, {
   const tell = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
 
   // Never rejects, because a picture is made while the spin before it is still playing.
-  async function draw(spin, bet) {
+  async function draw(spin, bet, needPng = true) {
     try {
-      return await render({ spin, bet });
+      return await render({ spin, bet, needPng });
     } catch (error) {
       console.error('Failed to draw a Pawlympus spin:', error);
       return null;
@@ -115,8 +115,9 @@ export function createPawlympusFeature(client, {
       : edit(`${gridText(spin.steps.at(-1).grid)}\n\n${text}`, options));
     const deadline = now() + MAX_SHOW_MS;
 
+    const needsStill = spinIndex => spinIndex === spins.length - 1 || (!spins[spinIndex].free && spins.length > 1);
     let index = 0;
-    let picture = await draw(spins[0], bet);
+    let picture = await draw(spins[0], bet, needsStill(0));
     for (;;) {
       const spin = spins[index];
       const text = status(spins[index - 1]);
@@ -135,7 +136,7 @@ export function createPawlympusFeature(client, {
       // After a skip only the very last spin is drawn, for the final picture.
       const skip = index + 1 >= MAX_SHOWN_SPINS || now() >= deadline;
       const next = skip ? spins.length - 1 : index + 1;
-      const nextPicture = next > index && next < spins.length ? draw(spins[next], bet) : null;
+      const nextPicture = next > index && next < spins.length ? draw(spins[next], bet, needsStill(next)) : null;
       await playing;
       if (!spin.free && spins.length > 1) {
         await still(`# 🐺 ${FREE_SPINS} free spins!`, spin, picture);

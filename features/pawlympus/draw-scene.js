@@ -260,7 +260,7 @@ export class Scene {
   }
 
   pixels() {
-    const { data } = this.context.getImageData(0, 0, this.canvas.width, this.canvas.height);
-    return new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+    const data = this.canvas.data?.() ?? this.context.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
+    return new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4);
   }
 }

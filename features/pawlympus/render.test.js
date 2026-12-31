@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { GifWriter, PaletteMap, buildPalette } from './draw-gif.js';
 import { formatPoints } from './draw-scene.js';
@@ -172,29 +175,38 @@ test('an idle worker is closed and the next spin starts a new one', { skip: !has
   assert.equal(console.error.mock.callCount(), 0);
 });
 
+function tempWorker(t, code) {
+  const dir = mkdtempSync(join(tmpdir(), 'pawlympus-worker-'));
+  const file = join(dir, 'worker.mjs');
+  writeFileSync(file, code);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return file;
+}
+
 test('failures give null and the next spin still works', async t => {
   t.mock.method(console, 'error', () => {});
-  const code = `
-    import { parentPort } from 'node:worker_threads';
-    parentPort.on('message', ({ id, job }) => {
+  const workerUrl = tempWorker(t, `
+    process.on('message', ({ id, job }) => {
       if (job.bet === 1) return;
       if (job.bet === 2) process.exit(1);
-      if (job.bet === 3) return parentPort.postMessage({ id, error: 'bad' });
-      parentPort.postMessage({ id, result: { gif: new Uint8Array(1), png: new Uint8Array(2), durationMs: 5 } });
-    });`;
-  const render = createRenderer({ workerUrl: new URL(`data:text/javascript,${encodeURIComponent(code)}`), timeLimit: 400, queueLimit: 4 });
+      if (job.bet === 3) return process.send({ id, error: 'bad' });
+      process.send({ id, result: { gif: new Uint8Array(1), png: job.needPng ? new Uint8Array(2) : null, durationMs: 5 } });
+    });
+  `);
+  const render = createRenderer({ workerUrl, timeLimit: 400, queueLimit: 4 });
   const results = await Promise.all([1, 2, 3, 4].map(bet => render({ spin: {}, bet })));
   assert.deepEqual(results.map(Boolean), [false, false, false, true]);
   assert.equal(await render({ spin: { broken: () => {} }, bet: 4 }), null);
   assert.equal((await render({ spin: {}, bet: 4 })).durationMs, 5);
+  assert.equal((await render({ spin: {}, bet: 4, needPng: false })).png, null);
   const crowded = await Promise.all(Array.from({ length: 7 }, () => render({ spin: {}, bet: 4 })));
   assert.equal(crowded.filter(Boolean).length, 5);
 });
 
 test('a missing canvas package gives null every time', async t => {
   const log = t.mock.method(console, 'error', () => {});
-  const code = "import { parentPort } from 'node:worker_threads'; parentPort.postMessage({ missing: 'not found' }); parentPort.on('message', () => {});";
-  const render = createRenderer({ workerUrl: new URL(`data:text/javascript,${encodeURIComponent(code)}`) });
+  const workerUrl = tempWorker(t, "process.send({ missing: 'not found' }); process.on('message', () => {});");
+  const render = createRenderer({ workerUrl });
   assert.equal(await render({ spin: {}, bet: 1 }), null);
   assert.equal(await render({ spin: {}, bet: 1 }), null);
   assert.equal(log.mock.callCount(), 1);
