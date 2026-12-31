@@ -17,7 +17,7 @@ Macinka is a multi-purpose Discord bot for community servers, with games, modera
 | `/goon decrease` | Subtracts points from a member. | Manage Messages |
 | `/goon increase` | Adds points to a member. | Manage Messages |
 | `/goon set` | Sets a member's count. | Manage Messages |
-| `/leaderboard` | Shows the Goon leaderboard. | Everyone |
+| `/goon leaderboard` | Shows the Goon leaderboard and ranks. | Everyone |
 | `/furdle start` | Starts or resumes today's shared-name game. | Everyone |
 | `/furdle guess` | Submits a guess. | Everyone |
 | `/furdle giveup` | Ends your game and reveals the answer. | Everyone |

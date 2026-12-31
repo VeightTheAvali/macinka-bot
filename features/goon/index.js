@@ -20,6 +20,9 @@ export const goonCommand = new SlashCommandBuilder()
     .setDescription('Show personal goon stats, consistency rank, ELO, and yearly history')
     .addUserOption(option => option.setName('user').setDescription('Member to view stats for (default: yourself)')))
   .addSubcommand(subcommand => subcommand
+    .setName('leaderboard')
+    .setDescription('Show the goon leaderboard and ranks'))
+  .addSubcommand(subcommand => subcommand
     .setName('reset')
     .setDescription("Reset a member's goon count")
     .addUserOption(option => option.setName('user').setDescription('Member whose count to reset').setRequired(true)))
@@ -39,23 +42,21 @@ export const goonCommand = new SlashCommandBuilder()
     .addUserOption(option => option.setName('user').setDescription('Member whose count to set').setRequired(true))
     .addIntegerOption(option => option.setName('amount').setDescription('New goon count').setMinValue(0).setRequired(true)));
 
-export const leaderboardCommand = new SlashCommandBuilder()
-  .setName('leaderboard')
-  .setDescription('Show the goon leaderboard');
-
 // leaders is [userId, count] pairs, highest count first. Everyone tied for first gets the crown.
-export function buildLeaderboardEmbed(leaders, { season } = {}) {
+export function buildLeaderboardEmbed(leaders, { season, ranks } = {}) {
   const lines = leaders.map(([userId, count], index) => {
-    if (count === leaders[0][1]) return `👑 **<@${userId}> — ${count}**`;
+    const stat = ranks?.[userId];
+    const rankSuffix = stat ? ` · ${stat.rank.emoji} ${stat.rank.label} (${stat.elo} ELO)` : '';
+    if (count === leaders[0][1]) return `👑 **<@${userId}> — ${count}**${rankSuffix}`;
     const place = { 1: '🥈', 2: '🥉' }[index] || `${index + 1}.`;
-    return `${place} <@${userId}> — ${count}`;
+    return `${place} <@${userId}> — ${count}${rankSuffix}`;
   });
   const embed = new EmbedBuilder()
     .setColor(LEADERBOARD_COLOR)
     .setTitle('🏆 Goon Leaderboard')
     .setDescription(lines.join('\n'));
   if (season) {
-    embed.setFooter({ text: `Season ${season} · Resets Jan 1 · Use /goon stats for rank & ELO` });
+    embed.setFooter({ text: `Season ${season} · Resets Jan 1 · Use /goon stats for full details` });
   }
   return embed;
 }
@@ -369,7 +370,6 @@ export async function createGoonFeature(client, {
   async function registerCommands() {
     const channel = await getTextChannel(client, CHANNELS.wordleOutput, 'Goon command registration');
     await channel.guild.commands.create(goonCommand.toJSON());
-    await channel.guild.commands.create(leaderboardCommand.toJSON());
     const resetOccurred = await ensureCurrentSeason(channel.guild);
     if (!resetOccurred) {
       // Run in the background so a Gateway opcode 8 rate limit does not block bulk command registration.
@@ -485,33 +485,41 @@ export async function createGoonFeature(client, {
   async function showLeaderboard(interaction) {
     await ensureCurrentSeason(interaction.guild);
     const leaders = getSortedCounts().slice(0, 10);
+    const { date } = getCurrentLocal();
+    const currentYear = Number(date.slice(0, 4));
+    const ranks = Object.fromEntries(leaders.map(([userId, count]) => [
+      userId,
+      computeSeasonStats({
+        year: currentYear,
+        count,
+        timestamps: history[userId] || [],
+        referenceDate: date,
+      }),
+    ]));
     const reply = leaders.length
-      ? { embeds: [buildLeaderboardEmbed(leaders, { season })] }
+      ? { embeds: [buildLeaderboardEmbed(leaders, { season, ranks })] }
       : { content: 'The goon leaderboard is empty. Use `/goon use` to get started.' };
 
     await interaction.editReply({ ...reply, allowedMentions: { parse: [] } });
   }
 
   async function handleInteraction(interaction) {
-    if (!interaction.isChatInputCommand()) return;
-    const isGoonCommand = interaction.commandName === goonCommand.name;
-    const subcommand = isGoonCommand ? interaction.options.getSubcommand() : null;
+    if (!interaction.isChatInputCommand() || interaction.commandName !== goonCommand.name) return;
+    const subcommand = interaction.options.getSubcommand();
     const goonHandlers = {
       use: incrementGoonCount,
       stats: showStats,
+      leaderboard: showLeaderboard,
       reset: changeGoonCount,
       decrease: changeGoonCount,
       increase: changeGoonCount,
       set: changeGoonCount,
     };
-    const handlers = {
-      [leaderboardCommand.name]: showLeaderboard,
-    };
-    const handler = isGoonCommand ? goonHandlers[subcommand] : handlers[interaction.commandName];
+    const handler = goonHandlers[subcommand];
     if (!handler) return;
 
-    console.log(`Received /${interaction.commandName}${subcommand ? ` ${subcommand}` : ''}.`);
-    const isManagementCommand = isGoonCommand && subcommand !== 'use' && subcommand !== 'stats';
+    console.log(`Received /${interaction.commandName} ${subcommand}.`);
+    const isManagementCommand = !['use', 'stats', 'leaderboard'].includes(subcommand);
     await interaction.deferReply(isManagementCommand ? { flags: MessageFlags.Ephemeral } : undefined);
     try {
       await handler(interaction);

@@ -189,7 +189,7 @@ test('restricts count changes to moderators and prevents decreasing below zero',
   }
 });
 
-test('leaderboard sorts by count and registers both slash commands to the bot guild', async () => {
+test('leaderboard sorts by count, shows ranks, and registers /goon to the bot guild', async () => {
   const directory = createStateDirectory();
   const statePath = path.join(directory, 'counts.json');
   try {
@@ -217,15 +217,14 @@ test('leaderboard sorts by count and registers both slash commands to the bot gu
       }
     }
     await feature.initialize();
-    assert.deepEqual(registrations, ['goon', 'leaderboard']);
+    assert.deepEqual(registrations, ['goon']);
 
-    const leaderboard = createInteraction('leaderboard');
+    const leaderboard = createInteraction('goon', '123', guild, { subcommand: 'leaderboard' });
     await feature.handleInteraction(leaderboard);
     assert.equal(leaderboard.deferred, true);
-    assert.equal(
-      leaderboard.replyPayload.embeds[0].toJSON().description,
-      '👑 **<@456> — 3**\n🥈 <@123> — 2',
-    );
+    assert.equal(leaderboard.deferredOptions, undefined);
+    const description = leaderboard.replyPayload.embeds[0].toJSON().description;
+    assert.match(description, /^👑 \*\*<@456> — 3\*\* · 🪨 Iron IV \(\d+ ELO\)\n🥈 <@123> — 2 · 🪨 Iron IV \(\d+ ELO\)$/);
     assert.deepEqual(leaderboard.replyPayload.allowedMentions.parse, []);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -308,7 +307,7 @@ test('an empty leaderboard explains how to get started', async () => {
   const directory = createStateDirectory();
   try {
     const feature = await createGoonFeature({}, { statePath: path.join(directory, 'counts.json') });
-    const leaderboard = createInteraction('leaderboard');
+    const leaderboard = createInteraction('goon', '123', null, { subcommand: 'leaderboard' });
     await feature.handleInteraction(leaderboard);
     assert.match(leaderboard.replyPayload.content, /leaderboard is empty/);
   } finally {
